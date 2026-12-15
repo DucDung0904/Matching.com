@@ -6,12 +6,13 @@ import { blockUserApi, reportUserApi } from '../safety/safetyApi';
 import {
   ackChatWatermarksApi,
   ensureChatConversationApi,
+  fetchChatMediaBlobUrl,
   getConversationHistoryKeysetApi,
   unmatchApi,
 } from './chatHistoryApi';
 import { useP2PStore } from './p2pStore';
 import { useAuthStore } from '../auth/authStore';
-import { MatchDto, PeerNodeDto } from '../../shared/api/types';
+import { ChatMessageItem, MatchDto, PeerNodeDto } from '../../shared/api/types';
 import { AvatarFrame } from '../../shared/ui/AvatarFrame';
 import { ConnectionStatusChip } from '../../shared/ui/ConnectionStatusChip';
 import { EmptyState } from '../../shared/ui/EmptyState';
@@ -70,7 +71,7 @@ function buildSmartIcebreakers(
   }
 
   return {
-    summary: `Hãy gửi một lời chào ấm áp hoặc chia sẻ bức ảnh đời thường qua kênh P2P trực tiếp để bắt đầu câu chuyện với ${partnerName}.`,
+    summary: `Hãy gửi một lời chào ấm áp hoặc chia sẻ bức ảnh đời thường để bắt đầu câu chuyện với ${partnerName}.`,
     prompts: [
       `Chào ${partnerName}! Rất vui được ghép đôi cùng cậu hôm nay ✨`,
       `Nếu chọn một quán cà phê yên tĩnh cuối tuần, ${partnerName} thích không gian như thế nào? ☕`,
@@ -79,12 +80,90 @@ function buildSmartIcebreakers(
   };
 }
 
+const ChatMediaAttachment: React.FC<{ msg: ChatMessageItem; fromMe: boolean }> = ({
+  msg,
+  fromMe,
+}) => {
+  const [resolvedUrl, setResolvedUrl] = useState<string | undefined>(msg.fileUrl);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    if (msg.fileUrl) {
+      setResolvedUrl(msg.fileUrl);
+      setLoadFailed(false);
+      return;
+    }
+    if (!msg.mediaRef) return;
+    let active = true;
+    fetchChatMediaBlobUrl(msg.mediaRef)
+      .then((url) => {
+        if (active) {
+          setResolvedUrl(url);
+          setLoadFailed(false);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [msg.fileUrl, msg.mediaRef]);
+
+  if (!msg.fileUrl && !msg.mediaRef) return null;
+
+  const isImg =
+    msg.isImage || Boolean(msg.mediaMime && msg.mediaMime.toLowerCase().startsWith('image/'));
+  const displayName = msg.fileName || msg.mediaRef || 'tep-dinh-kem';
+
+  if (loadFailed) {
+    return (
+      <p className="text-[11px] opacity-80 italic">
+        Tệp media không còn khả dụng hoặc đã hết hạn lưu trữ.
+      </p>
+    );
+  }
+
+  if (!resolvedUrl) {
+    return <p className="text-[11px] opacity-80">Đang tải tệp đính kèm bảo mật...</p>;
+  }
+
+  return (
+    <>
+      {isImg && (
+        <img
+          src={resolvedUrl}
+          alt={displayName}
+          className={`rounded-xl max-h-60 w-auto object-cover border ${
+            fromMe ? 'border-white/20' : 'border-outline-variant/30'
+          }`}
+        />
+      )}
+      <div>
+        <a
+          href={resolvedUrl}
+          download={displayName}
+          className={
+            fromMe
+              ? 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white font-label-sm text-[11px]'
+              : 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container/10 hover:bg-primary-container/20 text-primary-container dark:text-primary font-label-sm text-[11px]'
+          }
+        >
+          <span className="material-symbols-outlined text-[14px]">download</span>
+          <span>Tải xuống {displayName}</span>
+        </a>
+      </div>
+    </>
+  );
+};
+
 export const MessagesPage: React.FC = () => {
   const { matchId } = useParams<{ matchId?: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
 
+  const stompConnected = useP2PStore((s) => s.stompConnected);
   const agentConnected = useP2PStore((s) => s.agentConnected);
   const peerPresenceByUserId = useP2PStore((s) => s.peerPresenceByUserId);
   const messagesByPartner = useP2PStore((s) => s.messagesByPartner);
@@ -166,6 +245,9 @@ export const MessagesPage: React.FC = () => {
   }, [partnerProfile, peerPresenceByUserId, selectedMatch]);
 
   const partnerOnline = Boolean(effectivePartnerPeer?.online);
+  const partnerHasLanDirect = Boolean(
+    effectivePartnerPeer?.online && effectivePartnerPeer.tcpChatPort > 0
+  );
 
   const currentMessages = partnerProfile
     ? messagesByPartner[partnerProfile.userId] || []
@@ -928,10 +1010,15 @@ export const MessagesPage: React.FC = () => {
       <div className="hidden lg:flex items-center justify-between mb-3.5">
         <div className="flex items-center gap-2.5">
           <span className="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">
-            Kênh Trò Chuyện Trực Tuyến P2P
+            Kênh Trò Chuyện Hybrid (LAN P2P & Cloud)
           </span>
           <span className="w-1 h-1 rounded-full bg-outline-variant" />
-          <ConnectionStatusChip agentConnected={agentConnected} partnerOnline={partnerOnline} />
+          <ConnectionStatusChip
+            agentConnected={agentConnected}
+            stompConnected={stompConnected}
+            partnerOnline={partnerOnline}
+            partnerHasLanDirect={partnerHasLanDirect}
+          />
         </div>
 
         {partnerProfile && (
@@ -1322,7 +1409,9 @@ export const MessagesPage: React.FC = () => {
                     <div className="mt-0.5">
                       <ConnectionStatusChip
                         agentConnected={agentConnected}
+                        stompConnected={stompConnected}
                         partnerOnline={partnerOnline}
+                        partnerHasLanDirect={partnerHasLanDirect}
                         compact
                       />
                     </div>
@@ -1537,7 +1626,9 @@ export const MessagesPage: React.FC = () => {
                       Bắt đầu trò chuyện với {partnerProfile.displayName}
                     </h3>
                     <p className="font-body-sm text-body-sm text-on-surface-variant max-w-md mt-1">
-                      Tin nhắn văn bản, thả tim UDP và ảnh/tệp được truyền trực tiếp giữa hai thiết bị mà không lưu nội dung trên máy chủ trung gian.
+                      {agentConnected
+                        ? 'Đang kết nối LAN P2P trực tiếp kèm đồng bộ lịch sử an toàn với máy chủ.'
+                        : 'Đang trò chuyện qua Internet Cloud Relay (STOMP) kèm đồng bộ lịch sử & hàng đợi Offline.'}
                     </p>
                   </div>
                 ) : (
@@ -1548,27 +1639,7 @@ export const MessagesPage: React.FC = () => {
                           <div className="max-w-[82%] sm:max-w-[75%] space-y-1 flex flex-col items-end">
                             <div className="p-3.5 rounded-2xl rounded-br-sm bg-gradient-to-tr from-primary-container to-indigo-600 text-on-primary-container font-body-md text-body-md shadow-sm space-y-2 text-left">
                               <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                              {msg.fileUrl && msg.isImage && (
-                                <img
-                                  src={msg.fileUrl}
-                                  alt={msg.fileName || 'Hình ảnh'}
-                                  className="rounded-xl max-h-60 w-auto object-cover border border-white/20"
-                                />
-                              )}
-                              {msg.fileUrl && (
-                                <div>
-                                  <a
-                                    href={msg.fileUrl}
-                                    download={msg.fileName}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-white font-label-sm text-[11px]"
-                                  >
-                                    <span className="material-symbols-outlined text-[14px]">
-                                      download
-                                    </span>
-                                    <span>Tải xuống {msg.fileName}</span>
-                                  </a>
-                                </div>
-                              )}
+                              <ChatMediaAttachment msg={msg} fromMe />
                             </div>
 
                             <div className="flex items-center gap-1 pr-1 text-outline">
@@ -1576,7 +1647,15 @@ export const MessagesPage: React.FC = () => {
                               {msg.deliveryState === 'DELIVERED_P2P' && (
                                 <span
                                   className="material-symbols-outlined text-[14px] text-primary-container dark:text-secondary"
-                                  title="Đã chuyển trực tiếp P2P"
+                                  title="Đã chuyển trực tiếp LAN P2P"
+                                >
+                                  done_all
+                                </span>
+                              )}
+                              {msg.deliveryState === 'DELIVERED_CLOUD' && (
+                                <span
+                                  className="material-symbols-outlined text-[14px] text-sky-600 dark:text-sky-400"
+                                  title="Đã gửi qua Cloud Relay & lưu trên Server"
                                 >
                                   done_all
                                 </span>
@@ -1633,27 +1712,7 @@ export const MessagesPage: React.FC = () => {
                         <div className="max-w-[82%] sm:max-w-[75%] space-y-1">
                           <div className="p-3.5 rounded-2xl rounded-bl-sm bg-surface-container-low dark:bg-surface-container-high text-on-surface font-body-md text-body-md shadow-sm border border-outline-variant/25 space-y-2">
                             <p className="whitespace-pre-wrap break-words">{msg.content}</p>
-                            {msg.fileUrl && msg.isImage && (
-                              <img
-                                src={msg.fileUrl}
-                                alt={msg.fileName || 'Hình ảnh'}
-                                className="rounded-xl max-h-60 w-auto object-cover border border-outline-variant/30"
-                              />
-                            )}
-                            {msg.fileUrl && (
-                              <div>
-                                <a
-                                  href={msg.fileUrl}
-                                  download={msg.fileName}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary-container/10 hover:bg-primary-container/20 text-primary-container dark:text-primary font-label-sm text-[11px]"
-                                >
-                                  <span className="material-symbols-outlined text-[14px]">
-                                    download
-                                  </span>
-                                  <span>Tải xuống {msg.fileName}</span>
-                                </a>
-                              </div>
-                            )}
+                            <ChatMediaAttachment msg={msg} fromMe={false} />
                           </div>
                           <span className="font-label-sm text-[10px] text-outline pl-1 block">
                             {msg.time}
@@ -1696,7 +1755,11 @@ export const MessagesPage: React.FC = () => {
                   {/* Pill Input Bar */}
                   <div className="flex items-center gap-1.5 bg-surface-container-low dark:bg-surface-container-high rounded-full px-2 py-1.5 border border-outline-variant/35 focus-within:ring-2 focus-within:ring-primary-container/30 transition-all">
                     <label
-                      title="Gửi ảnh hoặc tệp qua P2P TCP"
+                      title={
+                        agentConnected
+                          ? 'Gửi ảnh hoặc tệp qua LAN P2P TCP'
+                          : 'Gửi ảnh hoặc tệp qua Cloud Relay (JPEG/PNG/WEBP/GIF/PDF/TXT, tối đa 10 MB)'
+                      }
                       className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary-container dark:hover:text-secondary hover:bg-surface-container-lowest cursor-pointer transition-colors shrink-0"
                     >
                       <span className="material-symbols-outlined text-[20px]">image</span>

@@ -2,10 +2,9 @@
 # CẤU HÌNH MẠNG LAN & CƠ SỞ DỮ LIỆU CHO SERVER TRUNG TÂM (GĐ0 & GĐ1)
 # ===================================================================
 server:
-  # QUAN TRỌNG: Bind vào 0.0.0.0 (INADDR_ANY) để lắng nghe trên mọi card mạng
-  # (Wi-Fi, Hotspot, Ethernet). Nếu để 127.0.0.1 thì điện thoại trong LAN sẽ bị Connection Refused!
+  # Bind vào 0.0.0.0 để hoạt động trên cả LAN lẫn Container Cloud (Koyeb/Render đọc biến PORT)
   address: 0.0.0.0
-  port: 8080
+  port: ${PORT:8080}
 
 debug: false
 
@@ -13,14 +12,14 @@ spring:
   application:
     name: matching-date-p2p-server
   datasource:
-    # Kết nối tới MySQL/MariaDB cài sẵn (XAMPP port 3306)
-    # Bật rewriteBatchedStatements=true cho MySQL Connector/J để JdbcTemplate.batchUpdate gom multi-row INSERT thực sự
-    url: jdbc:mysql://127.0.0.1:3306/matching_p2p_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&rewriteBatchedStatements=true
+    # Kết nối tới MySQL/MariaDB (mặc định XAMPP LAN) hoặc TiDB Cloud Starter qua biến DB_URL
+    # Luôn giữ rewriteBatchedStatements=true để JdbcTemplate.batchUpdate gom multi-row INSERT thực sự
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/matching_p2p_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&rewriteBatchedStatements=true}
     username: ${DB_USER:root}
     password: ${DB_PASS:}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
-      maximum-pool-size: 20
+      maximum-pool-size: ${DB_POOL_MAX:20}
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -28,27 +27,36 @@ spring:
     locations: classpath:db/migration
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${JPA_DDL_AUTO:update}
     show-sql: false
     properties:
       hibernate:
         format_sql: true
 
-# Cấu hình tầng Transport & Thuật toán Matching (Không hard-code hằng số trong code)
+# Cấu hình tầng Transport Hybrid (LAN + Cloud Internet) & Thuật toán Matching
 app:
   network:
-    # Cho phép CORS từ mọi IP trong dải mạng nội bộ LAN (RFC 1918: 192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+    # Bật UDP Discovery/Heartbeat khi chạy LAN; đặt APP_UDP_ENABLED=false khi deploy lên PaaS Cloud (Koyeb/Render)
+    udp-enabled: ${APP_UDP_ENABLED:true}
+    # Cho phép CORS cả LAN (RFC 1918) và domain Cloud HTTPS (Vercel/Cloudflare Pages/Koyeb)
     allowed-origin-patterns:
       - "http://192.168.*.*:*"
       - "http://10.*.*.*:*"
       - "http://172.*.*.*:*"
       - "http://127.0.0.1:*"
+      - "http://localhost:*"
+      - "https://*.vercel.app"
+      - "https://*.pages.dev"
+      - "https://*.koyeb.app"
+    # Thêm domain riêng phân tách dấu phẩy, ví dụ: https://matching.id.vn,https://demo.me
+    extra-allowed-origins: ${APP_CORS_EXTRA_ORIGINS:}
     udp-discovery-port: 8888
     udp-heartbeat-port: 8889
     peer-timeout-seconds: 15
   jwt:
-    secret: "MatchingDateP2PHybridSecretKeyForNetworkProgrammingCourse2026!@#$"
-    expiration-ms: 86400000
+    # BẮT BUỘC đặt biến môi trường JWT_SECRET (tối thiểu 64 byte cho HS512) khi chạy trên Internet
+    secret: ${JWT_SECRET:MatchingDateP2PHybridSecretKeyForNetworkProgrammingCourse2026!@#$}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   matching:
     algo-version: "prior-v1.0"
     swipe-rate-limit-per-minute: 20
@@ -124,9 +132,13 @@ app:
       history-per-minute: 180
       media-per-minute: 30
     media:
-      storage-dir: "chat-media-storage"
+      provider: ${APP_CHAT_MEDIA_PROVIDER:local}
+      storage-dir: ${APP_CHAT_MEDIA_DIR:chat-media-storage}
       max-file-bytes: 10485760
       max-total-storage-bytes: 536870912
+      cloudinary-cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      cloudinary-api-key: ${CLOUDINARY_API_KEY:}
+      cloudinary-api-secret: ${CLOUDINARY_API_SECRET:}
       allowed-mime-types:
         - "image/jpeg"
         - "image/png"

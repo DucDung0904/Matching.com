@@ -12,11 +12,16 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.security.Principal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * REST Controller cho phân hệ Lịch sử Chat Local-First + Sync Lô + Kéo tin Offline + Keyset + Media.
@@ -37,6 +42,7 @@ public class ChatController {
     private final ChatBatchWriteService batchWriteService;
     private final ChatHistoryAndSyncService historyAndSyncService;
     private final ChatMediaService mediaService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     public ChatController(
             ChatProperties chatProperties,
@@ -44,7 +50,8 @@ public class ChatController {
             ChatAuthorizationService authorizationService,
             ChatBatchWriteService batchWriteService,
             ChatHistoryAndSyncService historyAndSyncService,
-            ChatMediaService mediaService
+            ChatMediaService mediaService,
+            SimpMessagingTemplate messagingTemplate
     ) {
         this.chatProperties = chatProperties;
         this.rateLimiter = rateLimiter;
@@ -52,6 +59,7 @@ public class ChatController {
         this.batchWriteService = batchWriteService;
         this.historyAndSyncService = historyAndSyncService;
         this.mediaService = mediaService;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @GetMapping("/config")
@@ -202,6 +210,28 @@ public class ChatController {
                 .contentLength(dl.sizeBytes())
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + dl.originalFilename() + "\"")
                 .body(dl.resource());
+    }
+
+    /**
+     * Tín hiệu "Đang nhập..." qua STOMP (chế độ Hybrid Internet khi không dùng UDP LAN 9201).
+     */
+    @MessageMapping("/chat/typing")
+    public void handleStompTyping(TypingSignalRequest req, Principal principal) {
+        if (!chatProperties.getSync().isEnabled() || principal == null || req == null || req.targetUserId() == null) {
+            return;
+        }
+        try {
+            long senderId = Long.parseLong(principal.getName());
+            authorizationService.assertCanCommunicate(senderId, req.targetUserId());
+            Map<String, Object> evt = new LinkedHashMap<>();
+            evt.put("eventType", "CHAT_TYPING");
+            evt.put("senderUserId", senderId);
+            evt.put("typing", req.typing());
+            evt.put("charCount", Math.max(0, req.charCount()));
+            messagingTemplate.convertAndSend("/topic/chat-events/" + req.targetUserId(), evt);
+        } catch (Exception ignored) {
+            // Chặn lặng lẽ nếu không có quyền hoặc đã bị chặn hai chiều
+        }
     }
 
     private void assertSyncEnabled() {

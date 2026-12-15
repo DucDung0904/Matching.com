@@ -21,7 +21,14 @@ import { getMyMatchesApi } from './features/matches/matchesApi';
 import { createStompClient } from './shared/api/stompClient';
 import { PeerAgentClient } from './shared/api/peerAgentClient';
 import { registerUnauthorizedHandler } from './shared/api/httpClient';
-import { resolveAgentWsCandidatesForUser } from './shared/config/env';
+import {
+  resolveAgentWsCandidatesForUser,
+  shouldAutoConnectPeerAgent,
+} from './shared/config/env';
+import {
+  ackChatWatermarksApi,
+  pullChatOfflineSyncApi,
+} from './features/chat/chatHistoryApi';
 import { MatchDto } from './shared/api/types';
 import { AvatarFrame } from './shared/ui/AvatarFrame';
 import { MatchingLogo } from './shared/ui/MatchingLogo';
@@ -39,11 +46,14 @@ export default function App() {
   const agentConnected = useP2PStore((s) => s.agentConnected);
   const unreadByPartner = useP2PStore((s) => s.unreadByPartner);
   const setStompConnected = useP2PStore((s) => s.setStompConnected);
+  const setStompClient = useP2PStore((s) => s.setStompClient);
   const setAgentConnected = useP2PStore((s) => s.setAgentConnected);
   const setAgentClient = useP2PStore((s) => s.setAgentClient);
   const upsertPeerPresence = useP2PStore((s) => s.upsertPeerPresence);
   const handleIncomingAgentEvent = useP2PStore((s) => s.handleIncomingAgentEvent);
+  const handleIncomingServerChatEvent = useP2PStore((s) => s.handleIncomingServerChatEvent);
   const resetP2PState = useP2PStore((s) => s.resetP2PState);
+  const cloudSyncCursorRef = useRef<number>(0);
 
   const themeMode = useThemeStore((s) => s.mode);
   const isDarkResolved = useThemeStore((s) => s.isDarkResolved);
@@ -96,10 +106,50 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
+    cloudSyncCursorRef.current = 0;
+
+    const runCloudOfflineCatchUp = async () => {
+      // Khi đang ở chế độ Internet/Cloud không có Peer Agent cục bộ, kéo bù các tin nhắn bị lỡ sau khi kết nối/kết nối lại STOMP
+      if (useP2PStore.getState().agentConnected) return;
+      try {
+        const res = await pullChatOfflineSyncApi(cloudSyncCursorRef.current, 100);
+        if (res.nextSinceId && res.nextSinceId > cloudSyncCursorRef.current) {
+          cloudSyncCursorRef.current = res.nextSinceId;
+        }
+        if (res.messages && res.messages.length > 0) {
+          handleIncomingServerChatEvent(
+            { eventType: 'CHAT_MESSAGES_RELAY', messages: res.messages },
+            user.userId
+          );
+          // ACK delivered cho từng hội thoại đã kéo bù
+          const maxByConv = new Map<number, number>();
+          for (const m of res.messages) {
+            if (m.senderId !== user.userId && m.conversationId > 0 && m.id > 0) {
+              maxByConv.set(m.conversationId, Math.max(maxByConv.get(m.conversationId) || 0, m.id));
+            }
+          }
+          for (const [convId, maxId] of maxByConv.entries()) {
+            ackChatWatermarksApi({ conversationId: convId, deliveredMessageId: maxId }).catch(() => {});
+          }
+        }
+        if (res.expiredNotifications && res.expiredNotifications.length > 0) {
+          handleIncomingServerChatEvent(
+            { eventType: 'OFFLINE_MESSAGES_EXPIRED', notices: res.expiredNotifications },
+            user.userId
+          );
+        }
+      } catch {
+        // Bỏ qua nếu app.chat.sync.enabled=false hoặc mạng tạm gián đoạn
+      }
+    };
 
     const stomp = createStompClient({
       userId: user.userId,
+      authToken: user.token,
       onStatusChange: setStompConnected,
+      onConnected: () => {
+        runCloudOfflineCatchUp();
+      },
       onMatchEvent: (newMatch) => {
         setMatchPopup(newMatch);
         queryClient.invalidateQueries({ queryKey: ['my-matches'] });
@@ -132,41 +182,49 @@ export default function App() {
         const evtType = String(evt.eventType || '');
         if (evtType === 'UNMATCHED') {
           queryClient.invalidateQueries({ queryKey: ['my-matches'] });
-        } else if (evtType === 'OFFLINE_MESSAGES_EXPIRED' && Array.isArray(evt.notices)) {
-          const updateDelivery = useP2PStore.getState().updateMessageDelivery;
-          for (const n of evt.notices as Array<Record<string, unknown>>) {
-            const cid = String(n.clientMsgId || '');
-            if (cid) updateDelivery(cid, 'EXPIRED');
-          }
+        } else {
+          handleIncomingServerChatEvent(evt, user.userId);
         }
       },
     });
+    setStompClient(stomp);
 
-    const agentWsUrls = resolveAgentWsCandidatesForUser(user.userId);
-    const agent = new PeerAgentClient({
-      wsUrls: agentWsUrls,
-      userId: user.userId,
-      username: user.username,
-      authToken: user.token,
-      onStatusChange: setAgentConnected,
-      onEvent: (evt) => handleIncomingAgentEvent(evt, user.userId),
-    });
-    agent.connect();
-    setAgentClient(agent);
+    let agent: PeerAgentClient | null = null;
+    if (shouldAutoConnectPeerAgent()) {
+      const agentWsUrls = resolveAgentWsCandidatesForUser(user.userId);
+      agent = new PeerAgentClient({
+        wsUrls: agentWsUrls,
+        userId: user.userId,
+        username: user.username,
+        authToken: user.token,
+        onStatusChange: setAgentConnected,
+        onEvent: (evt) => handleIncomingAgentEvent(evt, user.userId),
+      });
+      agent.connect();
+      setAgentClient(agent);
+    } else {
+      setAgentConnected(false);
+      setAgentClient(null);
+    }
 
     return () => {
       stomp.deactivate();
-      agent.disconnect();
+      setStompClient(null);
+      if (agent) {
+        agent.disconnect();
+      }
       setAgentClient(null);
     };
   }, [
     user,
     agentReconnectNonce,
     setStompConnected,
+    setStompClient,
     setAgentConnected,
     setAgentClient,
     upsertPeerPresence,
     handleIncomingAgentEvent,
+    handleIncomingServerChatEvent,
     queryClient,
   ]);
 
@@ -258,15 +316,23 @@ export default function App() {
               <div className="flex items-center gap-2.5">
                 <span
                   className={`w-2.5 h-2.5 rounded-full ${
-                    agentConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                    agentConnected
+                      ? 'bg-emerald-500 animate-pulse'
+                      : stompConnected
+                      ? 'bg-sky-500'
+                      : 'bg-amber-500'
                   }`}
                 />
                 <span className="font-label-md text-label-md text-on-surface">
-                  Cầu nối P2P Peer Agent
+                  Chế độ truyền tin Hybrid
                 </span>
               </div>
               <span className="font-body-sm text-body-sm text-on-surface-variant">
-                {agentConnected ? 'Sẵn sàng TCP/UDP' : 'Chờ khởi chạy'}
+                {agentConnected
+                  ? 'LAN P2P (TCP/UDP)'
+                  : stompConnected
+                  ? 'Cloud Relay (Internet)'
+                  : 'Đang chờ kết nối'}
               </span>
             </div>
           </div>

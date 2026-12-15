@@ -20,7 +20,11 @@ public class PeerRegistryService {
 
     private static final Logger log = LoggerFactory.getLogger(PeerRegistryService.class);
 
+    public static final String CLOUD_RELAY_IP = "cloud-relay";
+
     private final Map<Long, PeerNodeDto> registry = new ConcurrentHashMap<>();
+    private final Map<Long, Set<String>> webSessionsByUser = new ConcurrentHashMap<>();
+    private final Map<String, Long> userByWebSession = new ConcurrentHashMap<>();
     private final Map<Long, LocalDateTime> lastDbOnlineSyncByUser = new ConcurrentHashMap<>();
     private final UserRepository userRepository;
     private final ProfileExtendedService profileExtendedService;
@@ -118,6 +122,98 @@ public class PeerRegistryService {
         return node;
     }
 
+    /**
+     * Đăng ký hiện diện trực tuyến qua phiên STOMP WebSocket (chế độ Hybrid / Internet không có Peer Agent).
+     * Nếu người dùng đang có Peer Agent LAN hoạt động (tcpChatPort > 0), giữ nguyên IP:Port LAN thật.
+     */
+    public void registerWebPresence(Long userId, String sessionId) {
+        if (userId == null || userId <= 0 || sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        webSessionsByUser.computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet()).add(sessionId);
+        userByWebSession.put(sessionId, userId);
+
+        PeerNodeDto existing = registry.get(userId);
+        if (existing == null || !existing.online()) {
+            String username = userRepository.findById(userId)
+                    .map(User::getUsername)
+                    .orElse("user-" + userId);
+            PeerNodeDto cloudNode = new PeerNodeDto(
+                    userId,
+                    username,
+                    CLOUD_RELAY_IP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    true,
+                    LocalDateTime.now()
+            );
+            registry.put(userId, cloudNode);
+            log.info("[PeerRegistry] Web Presence ONLINE (STOMP Cloud Relay): userId={} ({})", userId, username);
+            messagingTemplate.convertAndSend("/topic/peers", cloudNode);
+        }
+
+        LocalDateTime lastSynced = lastDbOnlineSyncByUser.get(userId);
+        if (lastSynced == null || Duration.between(lastSynced, LocalDateTime.now()).getSeconds() >= 30) {
+            lastDbOnlineSyncByUser.put(userId, LocalDateTime.now());
+            try {
+                profileExtendedService.touchUserOnlineHeartbeat(userId);
+            } catch (Exception ignored) {}
+        }
+    }
+
+    public void unregisterWebSessionById(String sessionId) {
+        if (sessionId == null) return;
+        Long userId = userByWebSession.remove(sessionId);
+        if (userId != null) {
+            unregisterWebPresence(userId, sessionId);
+        }
+    }
+
+    public void unregisterWebPresence(Long userId, String sessionId) {
+        if (userId == null || sessionId == null) return;
+        userByWebSession.remove(sessionId);
+        Set<String> sessions = webSessionsByUser.get(userId);
+        if (sessions != null) {
+            sessions.remove(sessionId);
+            if (sessions.isEmpty()) {
+                webSessionsByUser.remove(userId, sessions);
+            }
+        }
+
+        if (hasActiveWebSession(userId)) {
+            return;
+        }
+
+        PeerNodeDto existing = registry.get(userId);
+        if (existing != null && existing.online() && existing.tcpChatPort() <= 0) {
+            PeerNodeDto offlineNode = new PeerNodeDto(
+                    existing.userId(),
+                    existing.username(),
+                    existing.lanIp(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    false,
+                    LocalDateTime.now()
+            );
+            registry.put(userId, offlineNode);
+            log.info("[PeerRegistry] Web Presence OFFLINE (STOMP Disconnect): userId={} ({})",
+                    userId, existing.username());
+            messagingTemplate.convertAndSend("/topic/peers", offlineNode);
+            if (onPeerOfflineListener != null) {
+                onPeerOfflineListener.accept(userId);
+            }
+        }
+    }
+
+    public boolean hasActiveWebSession(Long userId) {
+        Set<String> sessions = webSessionsByUser.get(userId);
+        return sessions != null && !sessions.isEmpty();
+    }
+
     public PeerNodeDto getPeerNode(Long userId) {
         return registry.get(userId);
     }
@@ -127,32 +223,61 @@ public class PeerRegistryService {
     }
 
     /**
-     * Quét định kỳ mỗi 5 giây: nếu Peer Agent không gửi gói UDP Heartbeat quá 15 giây
-     * thì đánh dấu OFFLINE và thông báo cho các client qua STOMP WebSocket.
+     * Quét định kỳ mỗi 5 giây:
+     * - Nếu Peer Agent LAN mất UDP Heartbeat quá timeout:
+     *   + Nếu user vẫn còn tab STOMP đang mở -> hạ cấp mượt về Cloud Relay Online (tcpChatPort=0).
+     *   + Nếu không còn phiên web -> đánh dấu OFFLINE và thông báo qua STOMP.
      */
     @Scheduled(fixedRate = 5000)
     public void evictTimedOutPeers() {
         LocalDateTime now = LocalDateTime.now();
         for (Map.Entry<Long, PeerNodeDto> entry : registry.entrySet()) {
             PeerNodeDto node = entry.getValue();
-            if (node.online() && Duration.between(node.lastHeartbeatAt(), now).getSeconds() > peerTimeoutSeconds) {
-                PeerNodeDto offlineNode = new PeerNodeDto(
-                        node.userId(),
-                        node.username(),
-                        node.lanIp(),
-                        node.tcpChatPort(),
-                        node.tcpFilePort(),
-                        node.udpPeerPort(),
-                        node.wsBridgePort(),
-                        false,
-                        node.lastHeartbeatAt()
-                );
-                registry.put(entry.getKey(), offlineNode);
-                log.info("[PeerRegistry] Peer OFFLINE (UDP Heartbeat Timeout > {}s): userId={} ({})",
-                        peerTimeoutSeconds, node.userId(), node.username());
-                messagingTemplate.convertAndSend("/topic/peers", offlineNode);
-                if (onPeerOfflineListener != null) {
-                    onPeerOfflineListener.accept(node.userId());
+            if (!node.online()) continue;
+
+            // Phiên Web Cloud thuần (tcpChatPort == 0) duy trì sống theo kết nối STOMP
+            if (node.tcpChatPort() <= 0) {
+                if (!hasActiveWebSession(node.userId())) {
+                    PeerNodeDto offlineNode = new PeerNodeDto(
+                            node.userId(), node.username(), node.lanIp(), 0, 0, 0, 0, false, node.lastHeartbeatAt()
+                    );
+                    registry.put(entry.getKey(), offlineNode);
+                    messagingTemplate.convertAndSend("/topic/peers", offlineNode);
+                    if (onPeerOfflineListener != null) {
+                        onPeerOfflineListener.accept(node.userId());
+                    }
+                }
+                continue;
+            }
+
+            if (Duration.between(node.lastHeartbeatAt(), now).getSeconds() > peerTimeoutSeconds) {
+                if (hasActiveWebSession(node.userId())) {
+                    PeerNodeDto fallbackCloudNode = new PeerNodeDto(
+                            node.userId(), node.username(), CLOUD_RELAY_IP, 0, 0, 0, 0, true, now
+                    );
+                    registry.put(entry.getKey(), fallbackCloudNode);
+                    log.info("[PeerRegistry] Peer LAN timeout -> chuyển sang Web Cloud Relay: userId={} ({})",
+                            node.userId(), node.username());
+                    messagingTemplate.convertAndSend("/topic/peers", fallbackCloudNode);
+                } else {
+                    PeerNodeDto offlineNode = new PeerNodeDto(
+                            node.userId(),
+                            node.username(),
+                            node.lanIp(),
+                            node.tcpChatPort(),
+                            node.tcpFilePort(),
+                            node.udpPeerPort(),
+                            node.wsBridgePort(),
+                            false,
+                            node.lastHeartbeatAt()
+                    );
+                    registry.put(entry.getKey(), offlineNode);
+                    log.info("[PeerRegistry] Peer OFFLINE (UDP Heartbeat Timeout > {}s): userId={} ({})",
+                            peerTimeoutSeconds, node.userId(), node.username());
+                    messagingTemplate.convertAndSend("/topic/peers", offlineNode);
+                    if (onPeerOfflineListener != null) {
+                        onPeerOfflineListener.accept(node.userId());
+                    }
                 }
             }
         }

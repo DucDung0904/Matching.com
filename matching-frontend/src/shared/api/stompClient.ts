@@ -9,7 +9,9 @@ import {
 
 export interface StompClientCallbacks {
   userId: number;
+  authToken?: string;
   onStatusChange?: (connected: boolean) => void;
+  onConnected?: () => void;
   onMatchEvent?: (match: MatchDto) => void;
   onPeerUpdate?: (peer: PeerNodeDto) => void;
   onConnectEvent?: (evt: ConnectWebSocketEventDto) => void;
@@ -30,9 +32,29 @@ function rememberEventId(eventId?: string): boolean {
   return true;
 }
 
+export function publishStompTyping(
+  client: Client | null,
+  targetUserId: number,
+  typing: boolean,
+  charCount: number
+): boolean {
+  if (!client || !client.connected) return false;
+  try {
+    client.publish({
+      destination: '/app/chat/typing',
+      body: JSON.stringify({ targetUserId, typing, charCount }),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function createStompClient({
   userId,
+  authToken,
   onStatusChange,
+  onConnected,
   onMatchEvent,
   onPeerUpdate,
   onConnectEvent,
@@ -44,9 +66,10 @@ export function createStompClient({
 
   const client = new Client({
     brokerURL: ENV.SERVER_WS_URL,
+    connectHeaders: authToken ? { Authorization: `Bearer ${authToken}` } : {},
     reconnectDelay: jitteredDelay,
-    heartbeatIncoming: 10000,
-    heartbeatOutgoing: 10000,
+    heartbeatIncoming: 15000,
+    heartbeatOutgoing: 15000,
     onConnect: () => {
       onStatusChange?.(true);
 
@@ -98,6 +121,8 @@ export function createStompClient({
           // ignore malformed event
         }
       });
+
+      onConnected?.();
     },
     onWebSocketClose: () => {
       onStatusChange?.(false);

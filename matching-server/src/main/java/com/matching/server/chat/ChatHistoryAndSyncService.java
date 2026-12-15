@@ -7,6 +7,7 @@ import com.matching.server.repository.ProfileRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,19 +33,22 @@ public class ChatHistoryAndSyncService {
     private final ChatAuthorizationService authorizationService;
     private final ChatMediaService mediaService;
     private final ProfileRepository profileRepository;
+    private final SimpMessagingTemplate messagingTemplate;
 
     public ChatHistoryAndSyncService(
             JdbcTemplate jdbcTemplate,
             ChatProperties chatProperties,
             ChatAuthorizationService authorizationService,
             ChatMediaService mediaService,
-            ProfileRepository profileRepository
+            ProfileRepository profileRepository,
+            SimpMessagingTemplate messagingTemplate
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.chatProperties = chatProperties;
         this.authorizationService = authorizationService;
         this.mediaService = mediaService;
         this.profileRepository = profileRepository;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @Transactional(readOnly = true)
@@ -215,10 +219,24 @@ public class ChatHistoryAndSyncService {
         }
 
         ConversationRow updated = authorizationService.findConversationById(conv.id()).orElse(conv);
+        long newReadWatermark = isA ? updated.lastReadA() : updated.lastReadB();
+        long prevReadWatermark = isA ? conv.lastReadA() : conv.lastReadB();
+        if (reqRead > 0 && newReadWatermark > prevReadWatermark) {
+            try {
+                long partnerId = conv.partnerOf(userId);
+                Map<String, Object> readEvt = new LinkedHashMap<>();
+                readEvt.put("eventType", "CHAT_READ_RECEIPT");
+                readEvt.put("conversationId", updated.id());
+                readEvt.put("readerUserId", userId);
+                readEvt.put("lastReadServerId", newReadWatermark);
+                messagingTemplate.convertAndSend("/topic/chat-events/" + partnerId, readEvt);
+            } catch (Exception ignored) {}
+        }
+
         return new SyncAckResponse(
                 updated.id(),
                 isA ? updated.deliveredA() : updated.deliveredB(),
-                isA ? updated.lastReadA() : updated.lastReadB(),
+                newReadWatermark,
                 isA ? updated.unreadCountA() : updated.unreadCountB()
         );
     }

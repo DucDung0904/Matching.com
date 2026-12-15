@@ -1,5 +1,6 @@
 package com.matching.server.security;
 
+import com.matching.server.config.NetworkProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -23,9 +24,14 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final NetworkProperties networkProperties;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter) {
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            NetworkProperties networkProperties
+    ) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.networkProperties = networkProperties;
     }
 
     @Bean
@@ -41,6 +47,7 @@ public class SecurityConfig {
                     "/api/auth/**",
                     "/api/peers/**",
                     "/api/network/**",
+                    "/actuator/health",
                     "/ws-matching/**"
                 ).permitAll()
                 .anyRequest().authenticated()
@@ -51,22 +58,15 @@ public class SecurityConfig {
     }
 
     /**
-     * Cấu hình CORS cho mọi IP trong mạng LAN (RFC 1918: 192.168.x.x, 172.16-31.x.x, 10.x.x.x)
-     * để trình duyệt trên Điện thoại (Hotspot) và Laptop gọi REST API mà không bị lỗi CORS Preflight.
+     * Cấu hình CORS Hybrid (hỗ trợ cả dải mạng LAN RFC 1918 lẫn domain HTTPS triển khai Cloud).
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of(
-            "http://192.168.*.*:*",
-            "http://172.*.*.*:*",
-            "http://10.*.*.*:*",
-            "http://127.0.0.1:*",
-            "http://localhost:*"
-        ));
+        config.setAllowedOriginPatterns(networkProperties.resolveAllAllowedOriginPatterns());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        config.setExposedHeaders(List.of("Authorization"));
+        config.setExposedHeaders(List.of("Authorization", "Retry-After", "Content-Disposition"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

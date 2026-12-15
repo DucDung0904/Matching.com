@@ -165,4 +165,11 @@ public final class ChatDtos {
             String archiveFilePath,
             long durationMs
     ) {}
+
+    public record TypingSignalRequest(
+            @NotNull(message = "targetUserId bắt buộc")
+            Long targetUserId,
+            boolean typing,
+            int charCount
+    ) {}
 }

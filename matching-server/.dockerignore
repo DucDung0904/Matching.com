@@ -1,0 +1,6 @@
+target/
+chat-media-storage/
+chat-archive/
+*.log
+.idea/
+*.iml

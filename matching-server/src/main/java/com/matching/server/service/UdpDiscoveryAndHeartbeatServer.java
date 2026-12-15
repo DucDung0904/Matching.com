@@ -24,6 +24,7 @@ public class UdpDiscoveryAndHeartbeatServer {
     private static final Logger log = LoggerFactory.getLogger(UdpDiscoveryAndHeartbeatServer.class);
 
     private final PeerRegistryService peerRegistryService;
+    private final boolean udpEnabled;
     private final int discoveryPort;
     private final int heartbeatPort;
     private final int httpPort;
@@ -34,11 +35,13 @@ public class UdpDiscoveryAndHeartbeatServer {
 
     public UdpDiscoveryAndHeartbeatServer(
             PeerRegistryService peerRegistryService,
+            @Value("${app.network.udp-enabled:true}") boolean udpEnabled,
             @Value("${app.network.udp-discovery-port:8888}") int discoveryPort,
             @Value("${app.network.udp-heartbeat-port:8889}") int heartbeatPort,
             @Value("${server.port:8080}") int httpPort
     ) {
         this.peerRegistryService = peerRegistryService;
+        this.udpEnabled = udpEnabled;
         this.discoveryPort = discoveryPort;
         this.heartbeatPort = heartbeatPort;
         this.httpPort = httpPort;
@@ -46,6 +49,11 @@ public class UdpDiscoveryAndHeartbeatServer {
 
     @PostConstruct
     public void startUdpListeners() {
+        if (!udpEnabled) {
+            log.info("[UDP-Transport] Chế độ Cloud (app.network.udp-enabled=false): tắt UDP {}/{}, dùng STOMP WebSocket Presence",
+                    discoveryPort, heartbeatPort);
+            return;
+        }
         startDiscoveryThread();
         startHeartbeatThread();
     }

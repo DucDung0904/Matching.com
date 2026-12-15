@@ -1,11 +1,14 @@
 package com.matching.server.chat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.matching.server.chat.ChatAuthorizationService.ConversationRow;
 import com.matching.server.chat.ChatDtos.MediaUploadResponse;
 import com.matching.server.chat.ChatExceptions.ChatForbiddenException;
 import com.matching.server.chat.ChatExceptions.ChatPayloadTooLargeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,11 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.*;
 
 /**
@@ -40,15 +50,21 @@ public class ChatMediaService {
     private final JdbcTemplate jdbcTemplate;
     private final ChatProperties chatProperties;
     private final ChatAuthorizationService authorizationService;
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(8))
+            .build();
 
     public ChatMediaService(
             JdbcTemplate jdbcTemplate,
             ChatProperties chatProperties,
-            ChatAuthorizationService authorizationService
+            ChatAuthorizationService authorizationService,
+            ObjectMapper objectMapper
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.chatProperties = chatProperties;
         this.authorizationService = authorizationService;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional
@@ -99,24 +115,29 @@ public class ChatMediaService {
         String originalFilename = sanitizeFilename(file.getOriginalFilename());
         String ext = extractSafeExtension(originalFilename, mime);
         String mediaRef = "med_" + UUID.randomUUID().toString().replace("-", "");
-        String relativePath = "conv_" + conv.id() + "/" + mediaRef + ext;
+        String relativePath;
 
-        Path baseDir = resolveStorageRoot();
-        Path targetPath = baseDir.resolve(relativePath).normalize();
-        if (!targetPath.startsWith(baseDir)) {
-            throw new IllegalArgumentException("Đường dẫn tệp không hợp lệ");
-        }
+        if (isCloudinaryEnabled()) {
+            relativePath = uploadToCloudinary(conv.id(), mediaRef, mime, bytes);
+        } else {
+            relativePath = "conv_" + conv.id() + "/" + mediaRef + ext;
+            Path baseDir = resolveStorageRoot();
+            Path targetPath = baseDir.resolve(relativePath).normalize();
+            if (!targetPath.startsWith(baseDir)) {
+                throw new IllegalArgumentException("Đường dẫn tệp không hợp lệ");
+            }
 
-        try {
-            Files.createDirectories(targetPath.getParent());
-            Path tmp = targetPath.resolveSibling(targetPath.getFileName() + ".tmp");
-            Files.write(tmp, bytes);
-            Files.move(tmp, targetPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
             try {
-                Files.write(targetPath, bytes);
-            } catch (IOException ex) {
-                throw new IllegalStateException("Không thể ghi tệp media xuống đĩa");
+                Files.createDirectories(targetPath.getParent());
+                Path tmp = targetPath.resolveSibling(targetPath.getFileName() + ".tmp");
+                Files.write(tmp, bytes);
+                Files.move(tmp, targetPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException e) {
+                try {
+                    Files.write(targetPath, bytes);
+                } catch (IOException ex) {
+                    throw new IllegalStateException("Không thể ghi tệp media xuống đĩa");
+                }
             }
         }
 
@@ -148,6 +169,16 @@ public class ChatMediaService {
         authorizationService.loadAndAuthorizeConversation(requesterId, convId);
 
         String relativePath = String.valueOf(row.get("relative_path"));
+        if (relativePath.startsWith("https://") || relativePath.startsWith("http://")) {
+            byte[] remoteBytes = downloadFromRemoteUrl(relativePath);
+            return new MediaDownload(
+                    new ByteArrayResource(remoteBytes),
+                    String.valueOf(row.get("mime_type")),
+                    String.valueOf(row.get("original_filename")),
+                    remoteBytes.length
+            );
+        }
+
         Path baseDir = resolveStorageRoot();
         Path filePath = baseDir.resolve(relativePath).normalize();
         if (!filePath.startsWith(baseDir) || !Files.exists(filePath)) {
@@ -232,6 +263,12 @@ public class ChatMediaService {
         long count = 0;
         for (String rel : relPaths) {
             if (rel == null || rel.isBlank()) continue;
+            if (rel.startsWith("https://") || rel.startsWith("http://")) {
+                if (deleteFromCloudinaryBestEffort(rel)) {
+                    count++;
+                }
+                continue;
+            }
             try {
                 Path p = baseDir.resolve(rel).normalize();
                 if (p.startsWith(baseDir) && Files.deleteIfExists(p)) {
@@ -240,6 +277,120 @@ public class ChatMediaService {
             } catch (IOException ignored) {}
         }
         return count;
+    }
+
+    private boolean isCloudinaryEnabled() {
+        ChatProperties.Media m = chatProperties.getMedia();
+        return "cloudinary".equalsIgnoreCase(m.getProvider())
+                && m.getCloudinaryCloudName() != null && !m.getCloudinaryCloudName().isBlank()
+                && m.getCloudinaryApiKey() != null && !m.getCloudinaryApiKey().isBlank()
+                && m.getCloudinaryApiSecret() != null && !m.getCloudinaryApiSecret().isBlank();
+    }
+
+    private String uploadToCloudinary(long convId, String mediaRef, String mime, byte[] bytes) {
+        ChatProperties.Media m = chatProperties.getMedia();
+        long timestamp = System.currentTimeMillis() / 1000L;
+        String publicId = "matching/conv_" + convId + "/" + mediaRef;
+        String signatureBase = "public_id=" + publicId + "&timestamp=" + timestamp + m.getCloudinaryApiSecret();
+        String signature = sha1Hex(signatureBase);
+        String dataUri = "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
+
+        String form = "file=" + urlEncode(dataUri)
+                + "&public_id=" + urlEncode(publicId)
+                + "&timestamp=" + timestamp
+                + "&api_key=" + urlEncode(m.getCloudinaryApiKey())
+                + "&signature=" + signature;
+
+        String endpoint = "https://api.cloudinary.com/v1_1/" + m.getCloudinaryCloudName().trim() + "/auto/upload";
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+                    .timeout(Duration.ofSeconds(25))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(form))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                throw new IllegalStateException("Cloudinary trả về mã lỗi HTTP " + resp.statusCode());
+            }
+            JsonNode root = objectMapper.readTree(resp.body());
+            String secureUrl = root.path("secure_url").asText("");
+            if (secureUrl.isBlank()) {
+                throw new IllegalStateException("Cloudinary không trả về secure_url");
+            }
+            return secureUrl;
+        } catch (IllegalStateException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("Không thể tải media lên Cloudinary: " + ex.getMessage());
+        }
+    }
+
+    private byte[] downloadFromRemoteUrl(String url) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(20))
+                    .GET()
+                    .build();
+            HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                throw new IllegalArgumentException("Tệp media không còn tồn tại trên kho lưu trữ");
+            }
+            return resp.body();
+        } catch (IllegalArgumentException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("Không thể tải tệp media từ kho lưu trữ từ xa");
+        }
+    }
+
+    private boolean deleteFromCloudinaryBestEffort(String secureUrl) {
+        if (!isCloudinaryEnabled()) return false;
+        try {
+            int markerIdx = secureUrl.indexOf("matching/conv_");
+            if (markerIdx < 0) return false;
+            String tail = secureUrl.substring(markerIdx);
+            int dotIdx = tail.lastIndexOf('.');
+            String publicId = dotIdx > 0 ? tail.substring(0, dotIdx) : tail;
+            String resourceType = secureUrl.contains("/raw/upload/") ? "raw" : "image";
+
+            ChatProperties.Media m = chatProperties.getMedia();
+            long timestamp = System.currentTimeMillis() / 1000L;
+            String signature = sha1Hex("public_id=" + publicId + "&timestamp=" + timestamp + m.getCloudinaryApiSecret());
+            String form = "public_id=" + urlEncode(publicId)
+                    + "&timestamp=" + timestamp
+                    + "&api_key=" + urlEncode(m.getCloudinaryApiKey())
+                    + "&signature=" + signature;
+
+            String endpoint = "https://api.cloudinary.com/v1_1/" + m.getCloudinaryCloudName().trim()
+                    + "/" + resourceType + "/destroy";
+            HttpRequest req = HttpRequest.newBuilder(URI.create(endpoint))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(form))
+                    .build();
+            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            return resp.statusCode() >= 200 && resp.statusCode() < 300;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static String urlEncode(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+    }
+
+    private static String sha1Hex(String input) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(40);
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("Không thể tính SHA-1");
+        }
     }
 
     public Path resolveStorageRoot() {

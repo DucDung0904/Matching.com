@@ -332,7 +332,12 @@ export interface SwipeResponse {
   match: MatchDto | null;
 }
 
-export type DeliveryState = 'SENDING' | 'DELIVERED_P2P' | 'QUEUED_OFFLINE' | 'EXPIRED';
+export type DeliveryState =
+  | 'SENDING'
+  | 'DELIVERED_P2P'
+  | 'DELIVERED_CLOUD'
+  | 'QUEUED_OFFLINE'
+  | 'EXPIRED';
 
 export type ServerSyncState = 'UNSYNCED' | 'SYNCED' | 'EXPIRED' | 'FAILED_PERMANENT';
 
@@ -415,6 +420,49 @@ export interface SyncAckRequestDto {
   conversationId: number;
   deliveredMessageId?: number;
   readMessageId?: number;
+}
+
+export interface SyncMessageItemDto {
+  clientMsgId: string;
+  targetUserId: number;
+  conversationId?: number | null;
+  type: number;
+  body: string;
+  mediaRef?: string | null;
+  mediaSize?: number | null;
+  mediaMime?: string | null;
+  mediaSha256?: string | null;
+  sentAtEpochMs: number;
+}
+
+export interface ChatSyncUploadResponseDto {
+  acceptedClientMsgIds: string[];
+  acceptedItems: Array<{
+    clientMsgId: string;
+    serverId: number;
+    conversationId: number;
+  }>;
+  rejectedItems: Array<{
+    clientMsgId: string;
+    code: string;
+    reason: string;
+  }>;
+  newlyInsertedCount: number;
+  duplicateIgnoredCount: number;
+}
+
+export interface ChatSyncPullResponseDto {
+  messages: ServerChatMessageDto[];
+  nextSinceId: number;
+  hasMore: boolean;
+  expiredNotifications: Array<{
+    serverId: number;
+    conversationId: number;
+    recipientUserId: number;
+    clientMsgId: string;
+    sentAtEpochMs: number;
+    expiredAtEpochMs: number;
+  }>;
 }
 
 export interface MediaUploadResponseDto {

@@ -149,12 +149,19 @@ public class ChatProperties {
     }
 
     public static class Media {
+        private String provider = "local";
         private String storageDir = "chat-media-storage";
         private long maxFileBytes = 10L * 1024L * 1024L;
         private long maxTotalStorageBytes = 512L * 1024L * 1024L;
+        private String cloudinaryCloudName = "";
+        private String cloudinaryApiKey = "";
+        private String cloudinaryApiSecret = "";
         private List<String> allowedMimeTypes = new ArrayList<>(List.of(
                 "image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf", "text/plain"
         ));
+
+        public String getProvider() { return provider; }
+        public void setProvider(String provider) { this.provider = provider; }
 
         public String getStorageDir() { return storageDir; }
         public void setStorageDir(String storageDir) { this.storageDir = storageDir; }
@@ -164,6 +171,15 @@ public class ChatProperties {
 
         public long getMaxTotalStorageBytes() { return maxTotalStorageBytes; }
         public void setMaxTotalStorageBytes(long maxTotalStorageBytes) { this.maxTotalStorageBytes = maxTotalStorageBytes; }
+
+        public String getCloudinaryCloudName() { return cloudinaryCloudName; }
+        public void setCloudinaryCloudName(String cloudinaryCloudName) { this.cloudinaryCloudName = cloudinaryCloudName; }
+
+        public String getCloudinaryApiKey() { return cloudinaryApiKey; }
+        public void setCloudinaryApiKey(String cloudinaryApiKey) { this.cloudinaryApiKey = cloudinaryApiKey; }
+
+        public String getCloudinaryApiSecret() { return cloudinaryApiSecret; }
+        public void setCloudinaryApiSecret(String cloudinaryApiSecret) { this.cloudinaryApiSecret = cloudinaryApiSecret; }
 
         public List<String> getAllowedMimeTypes() { return allowedMimeTypes; }
         public void setAllowedMimeTypes(List<String> allowedMimeTypes) { this.allowedMimeTypes = allowedMimeTypes; }

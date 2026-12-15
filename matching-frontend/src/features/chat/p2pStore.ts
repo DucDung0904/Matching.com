@@ -1,13 +1,21 @@
 import { create } from 'zustand';
+import type { Client } from '@stomp/stompjs';
 import {
   ChatMessageItem,
   DeliveryState,
   FileTransferProgress,
   KeysetHistoryResponseDto,
   PeerNodeDto,
+  ServerChatMessageDto,
   ServerSyncState,
 } from '../../shared/api/types';
 import { PeerAgentClient } from '../../shared/api/peerAgentClient';
+import { publishStompTyping } from '../../shared/api/stompClient';
+import {
+  ackChatWatermarksApi,
+  uploadChatMediaApi,
+  uploadChatSyncBatchApi,
+} from './chatHistoryApi';
 
 export interface PartnerHistoryCursor {
   localLoaded: boolean;
@@ -30,8 +38,10 @@ interface P2PState {
   typingByPartner: Record<number, boolean>;
   activeTransfers: Record<string, FileTransferProgress>;
   agentClient: PeerAgentClient | null;
+  stompClient: Client | null;
 
   setStompConnected: (connected: boolean) => void;
+  setStompClient: (client: Client | null) => void;
   setAgentConnected: (connected: boolean) => void;
   setAgentClient: (client: PeerAgentClient | null) => void;
   setActiveChatPartnerId: (partnerUserId: number | null) => void;
@@ -54,6 +64,7 @@ interface P2PState {
   removeTransferProgress: (transferId: string) => void;
   removePartnerChatState: (partnerUserId: number) => void;
   handleIncomingAgentEvent: (evt: Record<string, unknown>, currentUserId?: number) => void;
+  handleIncomingServerChatEvent: (evt: Record<string, unknown>, myUserId: number) => void;
 
   requestLocalHistory: (partnerUserId: number, beforeSentAt?: number | null, limit?: number) => boolean;
   sendReadWatermark: (params: {
@@ -93,6 +104,7 @@ interface P2PState {
 }
 
 const typingAutoClearTimers = new Map<number, number>();
+const lastCloudTypingSentByPartner = new Map<number, number>();
 
 function clearTypingAutoTimer(partnerUserId: number): void {
   const existing = typingAutoClearTimers.get(partnerUserId);
@@ -179,8 +191,10 @@ export const useP2PStore = create<P2PState>((set, get) => ({
   typingByPartner: {},
   activeTransfers: {},
   agentClient: null,
+  stompClient: null,
 
   setStompConnected: (connected) => set({ stompConnected: connected }),
+  setStompClient: (client) => set({ stompClient: client }),
   setAgentConnected: (connected) => set({ agentConnected: connected }),
   setAgentClient: (client) => set({ agentClient: client }),
 
@@ -626,6 +640,84 @@ export const useP2PStore = create<P2PState>((set, get) => ({
     }
   },
 
+  handleIncomingServerChatEvent: (evt, myUserId) => {
+    const evtType = String(evt.eventType || '');
+    if (evtType === 'CHAT_MESSAGES_RELAY' && Array.isArray(evt.messages)) {
+      const rawMsgs = evt.messages as ServerChatMessageDto[];
+      if (rawMsgs.length === 0) return;
+
+      const byPartner = new Map<number, ChatMessageItem[]>();
+      const maxIdByConv = new Map<number, number>();
+
+      for (const m of rawMsgs) {
+        if (!m || !m.clientMsgId) continue;
+        const fromMe = m.senderId === myUserId;
+        const partnerId = fromMe ? m.partnerUserId : m.senderId;
+        if (!partnerId || partnerId <= 0) continue;
+
+        const isImage = Boolean(m.mediaMime && m.mediaMime.startsWith('image/'));
+        const item: ChatMessageItem = {
+          id: m.clientMsgId,
+          serverId: m.id,
+          conversationId: m.conversationId,
+          fromMe,
+          content: m.body || (isImage ? 'Đã gửi hình ảnh' : m.mediaRef ? 'Đã gửi tệp đính kèm' : ''),
+          time: formatTimeLabel(m.sentAtEpochMs || Date.now()),
+          sentAt: m.sentAtEpochMs || Date.now(),
+          deliveryState: 'DELIVERED_CLOUD',
+          syncState: 'SYNCED',
+          mediaRef: m.mediaRef || undefined,
+          mediaMime: m.mediaMime || undefined,
+          mediaSize: m.mediaSize || undefined,
+          sha256: m.mediaSha256 || undefined,
+          isImage,
+        };
+        const arr = byPartner.get(partnerId) || [];
+        arr.push(item);
+        byPartner.set(partnerId, arr);
+
+        if (!fromMe && m.conversationId > 0 && m.id > 0) {
+          maxIdByConv.set(m.conversationId, Math.max(maxIdByConv.get(m.conversationId) || 0, m.id));
+        }
+      }
+
+      for (const [partnerId, items] of byPartner.entries()) {
+        get().mergeMessages(partnerId, items, true);
+      }
+
+      // Xác nhận watermark delivered về server để tin không bị đánh dấu hết hạn TTL
+      for (const [convId, maxServerId] of maxIdByConv.entries()) {
+        ackChatWatermarksApi({
+          conversationId: convId,
+          deliveredMessageId: maxServerId,
+        }).catch(() => {});
+      }
+    } else if (evtType === 'CHAT_READ_RECEIPT') {
+      const readerId = Number(evt.readerUserId || 0);
+      const readServerId = Number(evt.lastReadServerId || 0);
+      if (readerId > 0 && readServerId > 0) {
+        set((state) => ({
+          partnerReadWatermarkByPartner: {
+            ...state.partnerReadWatermarkByPartner,
+            [readerId]: Math.max(state.partnerReadWatermarkByPartner[readerId] || 0, readServerId),
+          },
+        }));
+      }
+    } else if (evtType === 'CHAT_TYPING') {
+      const senderUserId = Number(evt.senderUserId || 0);
+      if (senderUserId > 0 && senderUserId !== myUserId) {
+        get().setPartnerTyping(senderUserId, Boolean(evt.typing));
+      }
+    } else if (evtType === 'OFFLINE_MESSAGES_EXPIRED' && Array.isArray(evt.notices)) {
+      for (const n of evt.notices as Array<Record<string, unknown>>) {
+        const cid = String(n.clientMsgId || '');
+        if (cid) {
+          get().updateMessageDelivery(cid, 'EXPIRED');
+        }
+      }
+    }
+  },
+
   requestLocalHistory: (partnerUserId, beforeSentAt = null, limit = 30) => {
     const client = get().agentClient;
     if (!client) return false;
@@ -659,25 +751,41 @@ export const useP2PStore = create<P2PState>((set, get) => ({
 
   sendTextMessage: ({ targetUserId, targetPeer, content, conversationId }) => {
     const client = get().agentClient;
+    const useLanAgent = get().agentConnected && Boolean(client);
     const clientMsgId = generateClientMsgId();
     const sentAt = Date.now();
     const targetIp = targetPeer?.lanIp || '';
     const targetTcpPort = targetPeer?.tcpChatPort || 0;
     const effectiveConvId = conversationId || get().conversationIdByPartner[targetUserId];
 
-    const sent = client?.send({
-      type: 'P2P_CHAT_SEND',
-      messageId: clientMsgId,
-      clientMsgId,
-      conversationId: effectiveConvId || 0,
-      targetUserId,
-      targetIp,
-      targetTcpPort,
-      msgType: 1,
-      content,
-      sentAt,
-    });
+    if (useLanAgent && client) {
+      const sent = client.send({
+        type: 'P2P_CHAT_SEND',
+        messageId: clientMsgId,
+        clientMsgId,
+        conversationId: effectiveConvId || 0,
+        targetUserId,
+        targetIp,
+        targetTcpPort,
+        msgType: 1,
+        content,
+        sentAt,
+      });
 
+      get().appendMessage(targetUserId, {
+        id: clientMsgId,
+        conversationId: effectiveConvId,
+        fromMe: true,
+        content,
+        time: formatTimeLabel(sentAt),
+        sentAt,
+        deliveryState: sent ? 'SENDING' : 'QUEUED_OFFLINE',
+        syncState: 'UNSYNCED',
+      });
+      return;
+    }
+
+    // Chế độ Hybrid Cloud Relay (Internet / 4G / Điện thoại không có Java Peer Agent)
     get().appendMessage(targetUserId, {
       id: clientMsgId,
       conversationId: effectiveConvId,
@@ -685,95 +793,253 @@ export const useP2PStore = create<P2PState>((set, get) => ({
       content,
       time: formatTimeLabel(sentAt),
       sentAt,
-      deliveryState: sent ? 'SENDING' : 'QUEUED_OFFLINE',
+      deliveryState: 'SENDING',
       syncState: 'UNSYNCED',
     });
+
+    const payload = [
+      {
+        clientMsgId,
+        targetUserId,
+        conversationId: effectiveConvId || null,
+        type: 1,
+        body: content,
+        sentAtEpochMs: sentAt,
+      },
+    ];
+
+    const attemptCloudUpload = (retryLeft: number) => {
+      uploadChatSyncBatchApi(payload)
+        .then((res) => {
+          if (res.acceptedItems && res.acceptedItems.length > 0) {
+            get().markMessagesServerSynced(res.acceptedItems);
+            get().updateMessageDelivery(clientMsgId, 'DELIVERED_CLOUD');
+          } else {
+            get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
+          }
+        })
+        .catch(() => {
+          get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
+          if (retryLeft > 0) {
+            window.setTimeout(() => attemptCloudUpload(retryLeft - 1), 2500);
+          }
+        });
+    };
+    attemptCloudUpload(1);
   },
 
   sendTypingSignal: ({ targetUserId, targetPeer, typing, charCount }) => {
     const client = get().agentClient;
-    if (!client) return;
-    const targetIp = targetPeer?.lanIp || '';
-    const targetUdpPort = targetPeer?.udpPeerPort || 0;
+    if (get().agentConnected && client) {
+      const targetIp = targetPeer?.lanIp || '';
+      const targetUdpPort = targetPeer?.udpPeerPort || 0;
 
-    client.send({
-      type: 'P2P_TYPING_UDP',
-      targetUserId,
-      targetIp,
-      targetUdpPort,
-      typing,
-      charCount,
-    });
+      client.send({
+        type: 'P2P_TYPING_UDP',
+        targetUserId,
+        targetIp,
+        targetUdpPort,
+        typing,
+        charCount,
+      });
+      return;
+    }
+
+    // Chế độ Hybrid Cloud Relay: gửi tín hiệu "Đang nhập..." qua STOMP (tiết lưu 450ms)
+    const now = Date.now();
+    const lastSent = lastCloudTypingSentByPartner.get(targetUserId) || 0;
+    if (!typing || now - lastSent >= 450) {
+      lastCloudTypingSentByPartner.set(targetUserId, now);
+      publishStompTyping(get().stompClient, targetUserId, typing, charCount);
+    }
   },
 
   sendHeartGreeting: ({ targetUserId, targetDisplayName, myDisplayName, targetPeer }) => {
     const client = get().agentClient;
-    const targetIp = targetPeer?.lanIp || '';
-    const targetUdpPort = targetPeer?.udpPeerPort || 0;
+    const useLanAgent = get().agentConnected && Boolean(client);
     const note = `${myDisplayName} vừa gửi lời chào thả tim cho bạn!`;
     const sentAt = Date.now();
 
-    const sent = client?.send({
-      type: 'P2P_RELIABLE_UDP_POKE',
-      targetUserId,
-      targetIp,
-      targetUdpPort,
-      simulatedLossPercent: 0,
-      note,
-    });
+    if (useLanAgent && client) {
+      const targetIp = targetPeer?.lanIp || '';
+      const targetUdpPort = targetPeer?.udpPeerPort || 0;
+      const sent = client.send({
+        type: 'P2P_RELIABLE_UDP_POKE',
+        targetUserId,
+        targetIp,
+        targetUdpPort,
+        simulatedLossPercent: 0,
+        note,
+      });
 
+      get().appendMessage(targetUserId, {
+        id: `heart-out-${sentAt}`,
+        fromMe: true,
+        content: `❤️ Đã gửi thả tim tới ${targetDisplayName}`,
+        time: formatTimeLabel(sentAt),
+        sentAt,
+        deliveryState: sent ? 'DELIVERED_P2P' : 'QUEUED_OFFLINE',
+      });
+      return;
+    }
+
+    // Chế độ Hybrid Cloud Relay: gửi tim qua /api/chat/sync (type=4) -> STOMP đẩy ngay tới đối phương
+    const clientMsgId = generateClientMsgId();
+    const effectiveConvId = get().conversationIdByPartner[targetUserId];
     get().appendMessage(targetUserId, {
-      id: `heart-out-${sentAt}`,
+      id: clientMsgId,
+      conversationId: effectiveConvId,
       fromMe: true,
-      content: `❤️ Đã gửi thả tim tới ${targetDisplayName}`,
+      content: `❤️ ${note}`,
       time: formatTimeLabel(sentAt),
       sentAt,
-      deliveryState: sent ? 'DELIVERED_P2P' : 'QUEUED_OFFLINE',
+      deliveryState: 'SENDING',
+      syncState: 'UNSYNCED',
     });
+
+    uploadChatSyncBatchApi([
+      {
+        clientMsgId,
+        targetUserId,
+        conversationId: effectiveConvId || null,
+        type: 4,
+        body: `❤️ ${note}`,
+        sentAtEpochMs: sentAt,
+      },
+    ])
+      .then((res) => {
+        if (res.acceptedItems?.length) {
+          get().markMessagesServerSynced(res.acceptedItems);
+          get().updateMessageDelivery(clientMsgId, 'DELIVERED_CLOUD');
+        }
+      })
+      .catch(() => {
+        get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
+      });
   },
 
   sendFile: ({ targetUserId, targetPeer, file }) => {
     const client = get().agentClient;
-    const transferId = `ft-${Date.now()}`;
+    const useLanAgent = get().agentConnected && Boolean(client);
     const mimeType = file.type || 'application/octet-stream';
     const isImage = mimeType.startsWith('image/');
-    const targetIp = targetPeer?.lanIp || '';
-    const targetFilePort = targetPeer?.tcpFilePort || 0;
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result || '');
-      const base64Data = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
-      const sentAt = Date.now();
+    if (useLanAgent && client) {
+      const transferId = `ft-${Date.now()}`;
+      const targetIp = targetPeer?.lanIp || '';
+      const targetFilePort = targetPeer?.tcpFilePort || 0;
 
-      const sent = client?.send({
-        type: 'P2P_FILE_SEND',
-        transferId,
-        targetUserId,
-        targetIp,
-        targetFilePort,
-        fileName: file.name,
-        mimeType,
-        fileSize: file.size,
-        demoThrottleMs: 0,
-        base64Data,
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const base64Data = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+        const sentAt = Date.now();
+
+        const sent = client.send({
+          type: 'P2P_FILE_SEND',
+          transferId,
+          targetUserId,
+          targetIp,
+          targetFilePort,
+          fileName: file.name,
+          mimeType,
+          fileSize: file.size,
+          demoThrottleMs: 0,
+          base64Data,
+        });
+
+        get().appendMessage(targetUserId, {
+          id: `file-out-${transferId}`,
+          fromMe: true,
+          content: isImage
+            ? `Đã gửi ảnh: ${file.name}`
+            : `Đã gửi tệp: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`,
+          time: formatTimeLabel(sentAt),
+          sentAt,
+          deliveryState: sent ? 'DELIVERED_P2P' : 'QUEUED_OFFLINE',
+          fileUrl: isImage ? dataUrl : undefined,
+          fileName: file.name,
+          isImage,
+        });
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    // Chế độ Hybrid Cloud Relay: tải lên /api/chat/media (JWT + magic bytes) -> đồng bộ tin kèm mediaRef
+    const clientMsgId = generateClientMsgId();
+    const sentAt = Date.now();
+    const effectiveConvId = get().conversationIdByPartner[targetUserId];
+    const localPreviewUrl = isImage ? URL.createObjectURL(file) : undefined;
+    const caption = isImage
+      ? `Đã gửi ảnh: ${file.name}`
+      : `Đã gửi tệp: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+
+    get().appendMessage(targetUserId, {
+      id: clientMsgId,
+      conversationId: effectiveConvId,
+      fromMe: true,
+      content: caption,
+      time: formatTimeLabel(sentAt),
+      sentAt,
+      deliveryState: 'SENDING',
+      syncState: 'UNSYNCED',
+      fileUrl: localPreviewUrl,
+      fileName: file.name,
+      isImage,
+      mediaMime: mimeType,
+      mediaSize: file.size,
+    });
+
+    uploadChatMediaApi({
+      conversationId: effectiveConvId,
+      partnerUserId: targetUserId,
+      file,
+    })
+      .then((uploaded) =>
+        uploadChatSyncBatchApi([
+          {
+            clientMsgId,
+            targetUserId,
+            conversationId: uploaded.conversationId,
+            type: isImage ? 2 : 3,
+            body: caption,
+            mediaRef: uploaded.mediaRef,
+            mediaSize: uploaded.sizeBytes,
+            mediaMime: uploaded.mimeType,
+            mediaSha256: uploaded.sha256,
+            sentAtEpochMs: sentAt,
+          },
+        ]).then((syncRes) => ({ uploaded, syncRes }))
+      )
+      .then(({ uploaded, syncRes }) => {
+        if (syncRes.acceptedItems?.length) {
+          get().markMessagesServerSynced(syncRes.acceptedItems);
+          get().updateMessageDelivery(clientMsgId, 'DELIVERED_CLOUD');
+        }
+        set((state) => {
+          const list = state.messagesByPartner[targetUserId] || [];
+          return {
+            messagesByPartner: {
+              ...state.messagesByPartner,
+              [targetUserId]: list.map((m) =>
+                m.id === clientMsgId
+                  ? {
+                      ...m,
+                      mediaRef: uploaded.mediaRef,
+                      mediaMime: uploaded.mimeType,
+                      mediaSize: uploaded.sizeBytes,
+                      sha256: uploaded.sha256,
+                    }
+                  : m
+              ),
+            },
+          };
+        });
+      })
+      .catch(() => {
+        get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
       });
-
-      get().appendMessage(targetUserId, {
-        id: `file-out-${transferId}`,
-        fromMe: true,
-        content: isImage
-          ? `Đã gửi ảnh: ${file.name}`
-          : `Đã gửi tệp: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`,
-        time: formatTimeLabel(sentAt),
-        sentAt,
-        deliveryState: sent ? 'DELIVERED_P2P' : 'QUEUED_OFFLINE',
-        fileUrl: isImage ? dataUrl : undefined,
-        fileName: file.name,
-        isImage,
-      });
-    };
-    reader.readAsDataURL(file);
   },
 
   pauseFileTransfer: (transferId) => {
@@ -790,8 +1056,10 @@ export const useP2PStore = create<P2PState>((set, get) => ({
 
   resetP2PState: () => {
     clearAllTypingAutoTimers();
+    lastCloudTypingSentByPartner.clear();
     set({
       stompConnected: false,
+      stompClient: null,
       agentConnected: false,
       peerPresenceByUserId: {},
       messagesByPartner: {},

@@ -9,6 +9,7 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -63,11 +64,17 @@ public class ChatBatchWriteService {
             long sentAtEpochMs
     ) {}
 
+    private record BatchWriteTxResult(
+            ChatSyncUploadResponse response,
+            Map<Long, List<ChatMessageDto>> newMessagesByRecipient
+    ) {}
+
     private final JdbcTemplate jdbcTemplate;
     private final TransactionTemplate transactionTemplate;
     private final ChatProperties chatProperties;
     private final ChatAuthorizationService authorizationService;
     private final ChatMediaService mediaService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     private BlockingQueue<PendingWriteJob> writeQueue;
     private ExecutorService workerPool;
@@ -79,13 +86,15 @@ public class ChatBatchWriteService {
             PlatformTransactionManager transactionManager,
             ChatProperties chatProperties,
             ChatAuthorizationService authorizationService,
-            ChatMediaService mediaService
+            ChatMediaService mediaService,
+            SimpMessagingTemplate messagingTemplate
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.chatProperties = chatProperties;
         this.authorizationService = authorizationService;
         this.mediaService = mediaService;
+        this.messagingTemplate = messagingTemplate;
     }
 
     @PostConstruct
@@ -219,12 +228,40 @@ public class ChatBatchWriteService {
 
     /**
      * Thực thi ghi lô idempotent trong 1 transaction JDBC thuần (không dùng Hibernate batch).
+     * Sau khi commit thành công, đẩy sự kiện STOMP CHAT_MESSAGES_RELAY tới đối phương để hỗ trợ Hybrid Internet Relay
+     * (khi đối phương ở ngoài LAN không có Peer Agent; nếu ở LAN đã nhận P2P trước đó, frontend tự khử trùng bằng clientMsgId).
      */
     public ChatSyncUploadResponse executeBatchWriteTransactional(long senderId, List<SyncMessageItem> rawItems) {
-        return transactionTemplate.execute(status -> writeBatchInternal(senderId, rawItems));
+        BatchWriteTxResult txResult = transactionTemplate.execute(status -> writeBatchInternal(senderId, rawItems));
+        if (txResult == null) {
+            return new ChatSyncUploadResponse(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), 0, 0);
+        }
+        publishStompRelayAfterCommit(senderId, txResult.newMessagesByRecipient());
+        return txResult.response();
     }
 
-    private ChatSyncUploadResponse writeBatchInternal(long senderId, List<SyncMessageItem> rawItems) {
+    private void publishStompRelayAfterCommit(long senderId, Map<Long, List<ChatMessageDto>> newMessagesByRecipient) {
+        if (newMessagesByRecipient == null || newMessagesByRecipient.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Long, List<ChatMessageDto>> entry : newMessagesByRecipient.entrySet()) {
+            long recipientId = entry.getKey();
+            List<ChatMessageDto> msgs = entry.getValue();
+            if (msgs == null || msgs.isEmpty()) continue;
+            try {
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("eventType", "CHAT_MESSAGES_RELAY");
+                payload.put("senderId", senderId);
+                payload.put("conversationId", msgs.get(0).conversationId());
+                payload.put("messages", msgs);
+                messagingTemplate.convertAndSend("/topic/chat-events/" + recipientId, payload);
+            } catch (Exception ex) {
+                log.warn("[ChatRelay] Không thể đẩy STOMP relay tới userId={}: {}", recipientId, ex.getMessage());
+            }
+        }
+    }
+
+    private BatchWriteTxResult writeBatchInternal(long senderId, List<SyncMessageItem> rawItems) {
         int maxBodyLength = Math.max(1, chatProperties.getSync().getMaxBodyLength());
         int ttlDays = Math.max(1, chatProperties.getSync().getOfflineTtlDays());
         Timestamp expiresAtTs = Timestamp.from(Instant.now().plus(ttlDays, ChronoUnit.DAYS));
@@ -338,8 +375,10 @@ public class ChatBatchWriteService {
 
         List<AcceptedMessageRef> acceptedItems = new ArrayList<>();
         List<String> acceptedClientIds = new ArrayList<>();
+        Map<Long, List<ChatMessageDto>> newMessagesByRecipient = new LinkedHashMap<>();
         int newlyInsertedTotal = 0;
         int duplicateIgnoredTotal = intraBatchDuplicates;
+        Instant nowInstant = Instant.now();
 
         // Xử lý từng hội thoại: 1 SELECT kiểm tra trùng -> 1 batchUpdate INSERT IGNORE -> 1 SELECT lấy serverId -> 1 UPDATE conversations
         for (Map.Entry<Long, LinkedHashMap<String, ValidatedItem>> entry : byConversation.entrySet()) {
@@ -402,6 +441,23 @@ public class ChatBatchWriteService {
                         if (vi.sentAtEpochMs() > maxNewSentAtMs) {
                             maxNewSentAtMs = vi.sentAtEpochMs();
                         }
+                        newMessagesByRecipient
+                                .computeIfAbsent(vi.partnerId(), k -> new ArrayList<>())
+                                .add(new ChatMessageDto(
+                                        serverId,
+                                        convId,
+                                        senderId,
+                                        senderId,
+                                        vi.clientMsgIdStr(),
+                                        vi.type(),
+                                        vi.sanitizedBody(),
+                                        vi.mediaRef(),
+                                        vi.mediaSize(),
+                                        vi.mediaMime(),
+                                        vi.mediaSha256(),
+                                        vi.sentAtEpochMs(),
+                                        nowInstant
+                                ));
                     }
                 }
             }
@@ -440,13 +496,14 @@ public class ChatBatchWriteService {
         log.debug("[ChatBatchWrite] userId={} accepted={} new={} dup={} rejected={}",
                 senderId, acceptedClientIds.size(), newlyInsertedTotal, duplicateIgnoredTotal, rejected.size());
 
-        return new ChatSyncUploadResponse(
+        ChatSyncUploadResponse response = new ChatSyncUploadResponse(
                 acceptedClientIds,
                 acceptedItems,
                 rejected,
                 newlyInsertedTotal,
                 duplicateIgnoredTotal
         );
+        return new BatchWriteTxResult(response, newMessagesByRecipient);
     }
 
     private Map<String, Long> findExistingServerIds(long conversationId, Collection<ValidatedItem> items) {
