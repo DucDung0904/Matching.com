@@ -1,0 +1,6 @@
+endpoint,requests,p50_ms,p95_ms,max_ms
+GET /api/recommendations/today,300,18.65,29.95,41.17
+GET /api/connect/status,300,2.11,5.55,10.84
+GET /api/matching/metrics,300,24.60,42.26,69.67
+GET /api/profiles/me/extended,300,10.22,16.89,29.29
+GET /api/matches,300,4.95,12.95,23.96

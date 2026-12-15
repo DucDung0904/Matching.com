@@ -1,0 +1,136 @@
+# ===================================================================
+# CẤU HÌNH MẠNG LAN & CƠ SỞ DỮ LIỆU CHO SERVER TRUNG TÂM (GĐ0 & GĐ1)
+# ===================================================================
+server:
+  # QUAN TRỌNG: Bind vào 0.0.0.0 (INADDR_ANY) để lắng nghe trên mọi card mạng
+  # (Wi-Fi, Hotspot, Ethernet). Nếu để 127.0.0.1 thì điện thoại trong LAN sẽ bị Connection Refused!
+  address: 0.0.0.0
+  port: 8080
+
+debug: false
+
+spring:
+  application:
+    name: matching-date-p2p-server
+  datasource:
+    # Kết nối tới MySQL/MariaDB cài sẵn (XAMPP port 3306)
+    # Bật rewriteBatchedStatements=true cho MySQL Connector/J để JdbcTemplate.batchUpdate gom multi-row INSERT thực sự
+    url: jdbc:mysql://127.0.0.1:3306/matching_p2p_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&rewriteBatchedStatements=true
+    username: ${DB_USER:root}
+    password: ${DB_PASS:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+# Cấu hình tầng Transport & Thuật toán Matching (Không hard-code hằng số trong code)
+app:
+  network:
+    # Cho phép CORS từ mọi IP trong dải mạng nội bộ LAN (RFC 1918: 192.168.x.x, 10.x.x.x, 172.16-31.x.x)
+    allowed-origin-patterns:
+      - "http://192.168.*.*:*"
+      - "http://10.*.*.*:*"
+      - "http://172.*.*.*:*"
+      - "http://127.0.0.1:*"
+    udp-discovery-port: 8888
+    udp-heartbeat-port: 8889
+    peer-timeout-seconds: 15
+  jwt:
+    secret: "MatchingDateP2PHybridSecretKeyForNetworkProgrammingCourse2026!@#$"
+    expiration-ms: 86400000
+  matching:
+    algo-version: "prior-v1.0"
+    swipe-rate-limit-per-minute: 20
+    hard-filter:
+      skip-cooldown-days: 14
+      small-pool-skip-cooldown-days: 7
+      small-pool-threshold: 15
+      connect-pair-cooldown-hours: 24
+    weights:
+      interests: 0.30
+      questionnaire: 0.20
+      relationship-goal: 0.15
+      learned-affinity: 0.15
+      activity: 0.10
+      response-rate: 0.05
+      profile-completion: 0.05
+    scoring:
+      min-liked-for-affinity: 2
+      activity-half-life-hours: 24.0
+      default-response-rate: 0.50
+      logistic-min-labeled-impressions: 200
+      logistic-min-auc-improvement: 0.01
+    daily:
+      cron: "0 5 0 * * *"
+      picks-count: 5
+      daily-exposure-cap: 8
+      new-user-boost-days: 3
+      new-user-boost-bonus: 0.08
+      mmr-lambda: 0.70
+      exploration-rank-min: 6
+      exploration-rank-max: 20
+      exploration-temperature: 0.15
+    connect:
+      tick-interval-ms: 1500
+      theta0: 0.65
+      theta-min: 0.40
+      gamma-per-second: 0.005
+      beta-starvation: 0.30
+      max-wait-seconds: 120
+      proposal-timeout-seconds: 10
+      early-end-threshold-seconds: 30
+      min-messages-for-substantive-chat: 3
+      rate-limit-actions-per-minute: 20
+  chat:
+    sync:
+      enabled: ${APP_CHAT_SYNC_ENABLED:true}
+      max-batch-size: 100
+      max-body-length: 2000
+      max-request-bytes: 524288
+      write-queue-capacity: 512
+      write-queue-offer-timeout-ms: 100
+      write-worker-threads: 2
+      write-coalesce-max-wait-ms: 15
+      write-coalesce-max-messages: 200
+      retry-after-seconds: 2
+      offline-ttl-days: 30
+      offline-pull-default-limit: 100
+      offline-pull-max-limit: 500
+      history-default-limit: 30
+      history-max-limit: 100
+      agent-batch-interval-ms: 3000
+      agent-batch-size: 20
+    retention:
+      days: 90
+      batch-delete-size: 5000
+      batch-pause-ms: 200
+      cron: "0 15 3 * * *"
+      offline-expiry-cron: "0 */10 * * * *"
+      archive-before-delete: false
+      archive-dir: "chat-archive"
+    rate-limit:
+      sync-per-minute: 120
+      history-per-minute: 180
+      media-per-minute: 30
+    media:
+      storage-dir: "chat-media-storage"
+      max-file-bytes: 10485760
+      max-total-storage-bytes: 536870912
+      allowed-mime-types:
+        - "image/jpeg"
+        - "image/png"
+        - "image/webp"
+        - "image/gif"
+        - "application/pdf"
+        - "text/plain"

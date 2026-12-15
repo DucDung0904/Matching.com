@@ -1,0 +1,9 @@
+endpoint,sqlStatementsCount
+GET /api/recommendations/today,7
+GET /api/connect/status,0
+GET /api/matching/metrics,5
+GET /api/profiles/me/extended,6
+GET /api/matches,3
+
+EXPLAIN_daily_picks=[{id=1, select_type=SIMPLE, table=daily_picks, type=ref, possible_keys=uk_dp_user_date_cand,uk_dp_user_date_rank,UKbjqtb3qw7bm83ajkb0x779oho,UKonyu720k4tncs1ojbrm7qtq7y,idx_dp_date_cand, key=uk_dp_user_date_rank, key_len=11, ref=const,const, rows=5, Extra=Using index condition; Using where}]
+EXPLAIN_connect_sessions=[{id=1, select_type=SIMPLE, table=connect_sessions, type=range, possible_keys=idx_cs_status, key=idx_cs_status, key_len=82, ref=null, rows=1, Extra=Using index condition}]

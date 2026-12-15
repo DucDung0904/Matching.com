@@ -1,0 +1,63 @@
+[
+  {
+    "routeName": "/login",
+    "seriousOrCriticalCount": 0,
+    "totalViolationsCount": 0,
+    "allViolations": [],
+    "touchAudit": {
+      "totalInteractiveChecked": 5,
+      "under44pxCount": 0,
+      "examples": []
+    },
+    "hasReducedMotionCss": true
+  },
+  {
+    "routeName": "/profile",
+    "seriousOrCriticalCount": 0,
+    "totalViolationsCount": 0,
+    "allViolations": [],
+    "touchAudit": {
+      "totalInteractiveChecked": 49,
+      "under44pxCount": 0,
+      "examples": []
+    },
+    "hasReducedMotionCss": true
+  },
+  {
+    "routeName": "/today",
+    "seriousOrCriticalCount": 0,
+    "totalViolationsCount": 0,
+    "allViolations": [],
+    "touchAudit": {
+      "totalInteractiveChecked": 12,
+      "under44pxCount": 0,
+      "examples": []
+    },
+    "hasReducedMotionCss": true,
+    "modalClosedByEscape": true
+  },
+  {
+    "routeName": "/connect",
+    "seriousOrCriticalCount": 0,
+    "totalViolationsCount": 0,
+    "allViolations": [],
+    "touchAudit": {
+      "totalInteractiveChecked": 8,
+      "under44pxCount": 0,
+      "examples": []
+    },
+    "hasReducedMotionCss": true
+  },
+  {
+    "routeName": "/messages",
+    "seriousOrCriticalCount": 0,
+    "totalViolationsCount": 0,
+    "allViolations": [],
+    "touchAudit": {
+      "totalInteractiveChecked": 8,
+      "under44pxCount": 0,
+      "examples": []
+    },
+    "hasReducedMotionCss": true
+  }
+]

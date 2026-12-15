@@ -1,0 +1,4 @@
+comparison,metric,meanA,sdA,meanB,sdB,meanDiff_A_minus_B,ci95_low,ci95_high,wilcoxon_p,significant_ci_excludes_0
+Adaptive_vs_Static_LiveConnect,waitP95_s,42.6667,36.8850,120.0000,0.0000,-77.3333,-89.4667,-63.2333,0.000012,true
+Adaptive_vs_Static_LiveConnect,timeoutFailRate,0.0267,0.0238,0.1078,0.0347,-0.0811,-0.0956,-0.0678,0.000002,true
+Adaptive_vs_Static_LiveConnect,substantiveConvRate,0.8721,0.0560,0.8926,0.0531,-0.0205,-0.0308,-0.0112,0.001227,true

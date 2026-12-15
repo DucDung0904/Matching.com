@@ -1,0 +1,14 @@
+{
+  "name": "matching-qa-e2e-a11y",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.1",
+    "@playwright/test": "^1.51.1",
+    "lighthouse": "^12.4.0",
+    "chrome-launcher": "^1.1.2"
+  }
+}

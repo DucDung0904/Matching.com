@@ -1,0 +1,39 @@
+debug: false
+
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/matching_p2p_qa_test?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8&rewriteBatchedStatements=true
+    username: ${DB_USER:root}
+    password: ${DB_PASS:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 20
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 1
+    locations: classpath:db/migration
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+
+app:
+  network:
+    udp-discovery-port: 18888
+    udp-heartbeat-port: 18889
+    peer-timeout-seconds: 4
+  chat:
+    media:
+      storage-dir: "target/test-chat-media"
+    retention:
+      archive-dir: "target/test-chat-archive"
+  matching:
+    connect:
+      tick-interval-ms: 500
+      proposal-timeout-seconds: 10
+      max-wait-seconds: 120
+
+logging:
+  level:
+    org.hibernate.engine.internal.StatisticalLoggingSessionEventListener: WARN

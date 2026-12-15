@@ -1,0 +1,4 @@
+dataset,trainRows_W1_14,testRows_W15_21,testUsers_ge5,algorithm,rocAuc,hitAt5,ndcgAt5,notes
+SpeedDating_OpenML40536,5590,2590,173,Random,0.4785,0.4971,0.2061,Pre-date baseline
+SpeedDating_OpenML40536,5590,2590,173,PriorWeightsScorer,0.5488,0.6069,0.2778,Zero training on SpeedDating
+SpeedDating_OpenML40536,5590,2590,173,LogisticScorer_WaveSplit,0.6092,0.6185,0.3027,Trained Waves 1..14 / Tested Waves 15..21 (activated=true)

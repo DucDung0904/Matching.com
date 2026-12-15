@@ -1,0 +1,9 @@
+variant,meanHitAt5,meanNdcgAt5,meanRealizedMatch
+NONE_FULL_MODEL,1.0000,0.9472,0.9160
+DROP_interests,1.0000,0.9368,0.8977
+DROP_questionnaire,1.0000,0.9427,0.9076
+DROP_relationshipGoal,1.0000,0.9347,0.8989
+DROP_learnedAffinity,1.0000,0.9424,0.9073
+DROP_activity,1.0000,0.9468,0.9163
+DROP_responseRate,1.0000,0.9454,0.9156
+DROP_profileCompletion,1.0000,0.9486,0.9170

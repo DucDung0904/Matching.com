@@ -1,0 +1,221 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* ==========================================================================
+     STITCH DESIGN SYSTEM 1 (LIGHT / PC DEFAULT): "Warm Modern Connection"
+     ========================================================================== */
+  :root {
+    --c-background: 252 249 244;               /* #fcf9f4 */
+    --c-on-background: 28 28 25;               /* #1c1c19 */
+    --c-surface: 252 249 244;                  /* #fcf9f4 */
+    --c-surface-dim: 220 218 213;              /* #dcdad5 */
+    --c-surface-bright: 252 249 244;           /* #fcf9f4 */
+    --c-surface-container-lowest: 255 255 255; /* #ffffff */
+    --c-surface-container-low: 246 243 238;    /* #f6f3ee */
+    --c-surface-container: 240 237 233;        /* #f0ede9 */
+    --c-surface-container-high: 235 232 227;   /* #ebe8e3 */
+    --c-surface-container-highest: 229 226 221;/* #e5e2dd */
+    --c-surface-variant: 229 226 221;          /* #e5e2dd */
+    --c-on-surface: 28 28 25;                  /* #1c1c19 */
+    --c-on-surface-variant: 67 70 85;          /* #434655 */
+    --c-inverse-surface: 49 48 45;             /* #31302d */
+    --c-inverse-on-surface: 243 240 235;       /* #f3f0eb */
+    --c-outline: 115 118 134;                  /* #737686 */
+    --c-outline-variant: 222 214 202;          /* warm soft outline #ded6ca */
+    --c-surface-tint: 0 83 219;                /* #0053db */
+
+    --c-primary: 0 74 198;                     /* #004ac6 */
+    --c-on-primary: 255 255 255;               /* #ffffff */
+    --c-primary-container: 37 99 235;          /* #2563eb */
+    --c-on-primary-container: 255 255 255;     /* crisp white on #2563eb */
+    --c-inverse-primary: 180 197 255;          /* #b4c5ff */
+    --c-primary-fixed: 219 225 255;            /* #dbe1ff */
+    --c-primary-fixed-dim: 180 197 255;        /* #b4c5ff */
+    --c-on-primary-fixed: 0 23 75;             /* #00174b */
+    --c-on-primary-fixed-variant: 0 62 168;    /* #003ea8 */
+
+    --c-secondary: 133 83 0;                   /* #855300 */
+    --c-on-secondary: 255 255 255;             /* #ffffff */
+    --c-secondary-container: 245 158 11;       /* #f59e0b */
+    --c-on-secondary-container: 42 23 0;       /* #2a1700 */
+    --c-secondary-fixed: 255 221 184;          /* #ffddb8 */
+    --c-secondary-fixed-dim: 255 185 95;       /* #ffb95f */
+    --c-on-secondary-fixed: 42 23 0;           /* #2a1700 */
+    --c-on-secondary-fixed-variant: 101 62 0;  /* #653e00 */
+
+    --c-tertiary: 173 0 51;                    /* #ad0033 */
+    --c-on-tertiary: 255 255 255;              /* #ffffff */
+    --c-tertiary-container: 225 29 72;         /* #e11d48 */
+    --c-on-tertiary-container: 255 255 255;    /* #ffffff */
+    --c-tertiary-fixed: 255 218 219;           /* #ffdadb */
+    --c-tertiary-fixed-dim: 255 178 183;       /* #ffb2b7 */
+    --c-on-tertiary-fixed: 64 0 13;            /* #40000d */
+    --c-on-tertiary-fixed-variant: 146 0 42;   /* #92002a */
+
+    --c-error: 186 26 26;                      /* #ba1a1a */
+    --c-on-error: 255 255 255;                 /* #ffffff */
+    --c-error-container: 255 218 214;          /* #ffdad6 */
+    --c-on-error-container: 147 0 10;          /* #93000a */
+
+    --shadow-ambient-main: rgba(110, 89, 63, 0.09);
+    --shadow-ambient-sub: rgba(110, 89, 63, 0.04);
+    --shadow-ambient-strong: rgba(90, 70, 48, 0.16);
+    --shadow-ambient-float: rgba(90, 70, 48, 0.12);
+  }
+
+  /* ==========================================================================
+     STITCH DESIGN SYSTEM 2 (DARK / MOBILE DEFAULT): "Nocturne Intimacy"
+     ========================================================================== */
+  .dark {
+    --c-background: 20 19 21;                  /* #141315 */
+    --c-on-background: 230 225 228;            /* #e6e1e4 */
+    --c-surface: 20 19 21;                     /* #141315 */
+    --c-surface-dim: 20 19 21;                 /* #141315 */
+    --c-surface-bright: 58 57 59;              /* #3a393b */
+    --c-surface-container-lowest: 15 14 16;    /* #0f0e10 */
+    --c-surface-container-low: 28 27 29;       /* #1c1b1d */
+    --c-surface-container: 32 31 33;           /* #201f21 */
+    --c-surface-container-high: 43 41 44;      /* #2b292c */
+    --c-surface-container-highest: 54 52 54;   /* #363436 */
+    --c-surface-variant: 54 52 54;             /* #363436 */
+    --c-on-surface: 230 225 228;               /* #e6e1e4 */
+    --c-on-surface-variant: 199 196 216;       /* #c7c4d8 */
+    --c-inverse-surface: 230 225 228;          /* #e6e1e4 */
+    --c-inverse-on-surface: 49 48 50;          /* #313032 */
+    --c-outline: 145 143 161;                  /* #918fa1 */
+    --c-outline-variant: 70 69 85;             /* #464555 */
+    --c-surface-tint: 195 192 255;             /* #c3c0ff */
+
+    --c-primary: 195 192 255;                  /* #c3c0ff */
+    --c-on-primary: 29 0 165;                  /* #1d00a5 */
+    --c-primary-container: 79 70 229;          /* #4f46e5 */
+    --c-on-primary-container: 242 240 255;     /* crisp light lavender */
+    --c-inverse-primary: 99 102 241;           /* #6366f1 */
+    --c-primary-fixed: 226 223 255;            /* #e2dfff */
+    --c-primary-fixed-dim: 195 192 255;        /* #c3c0ff */
+    --c-on-primary-fixed: 15 0 105;            /* #0f0069 */
+    --c-on-primary-fixed-variant: 51 35 204;   /* #3323cc */
+
+    --c-secondary: 255 185 95;                 /* #ffb95f */
+    --c-on-secondary: 71 42 0;                 /* #472a00 */
+    --c-secondary-container: 238 152 0;        /* #ee9800 */
+    --c-on-secondary-container: 38 22 0;       /* #261600 */
+    --c-secondary-fixed: 255 221 184;          /* #ffddb8 */
+    --c-secondary-fixed-dim: 255 185 95;       /* #ffb95f */
+    --c-on-secondary-fixed: 42 23 0;           /* #2a1700 */
+    --c-on-secondary-fixed-variant: 101 62 0;  /* #653e00 */
+
+    --c-tertiary: 123 208 255;                 /* #7bd0ff */
+    --c-on-tertiary: 0 53 74;                  /* #00354a */
+    --c-tertiary-container: 225 29 72;         /* keep rose-crimson heart pop on like buttons */
+    --c-on-tertiary-container: 255 255 255;
+    --c-tertiary-fixed: 196 231 255;           /* #c4e7ff */
+    --c-tertiary-fixed-dim: 123 208 255;       /* #7bd0ff */
+    --c-on-tertiary-fixed: 0 30 44;            /* #001e2c */
+    --c-on-tertiary-fixed-variant: 0 76 105;   /* #004c69 */
+
+    --c-error: 255 180 171;                    /* #ffb4ab */
+    --c-on-error: 105 0 5;                     /* #690005 */
+    --c-error-container: 147 0 10;             /* #93000a */
+    --c-on-error-container: 255 218 214;       /* #ffdad6 */
+
+    --shadow-ambient-main: rgba(0, 0, 0, 0.36);
+    --shadow-ambient-sub: rgba(79, 70, 229, 0.10);
+    --shadow-ambient-strong: rgba(79, 70, 229, 0.28);
+    --shadow-ambient-float: rgba(0, 0, 0, 0.45);
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: rgb(var(--c-surface));
+    color: rgb(var(--c-on-surface));
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    overscroll-behavior-y: none;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  user-select: none;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-filled {
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.radar-sweep-beam {
+  background: conic-gradient(
+    from 0deg,
+    rgba(37, 99, 235, 0) 0deg,
+    rgba(37, 99, 235, 0.05) 250deg,
+    rgba(37, 99, 235, 0.28) 360deg
+  );
+}
+
+.dark .radar-sweep-beam {
+  background: conic-gradient(
+    from 0deg,
+    rgba(79, 70, 229, 0) 0deg,
+    rgba(123, 208, 255, 0.06) 250deg,
+    rgba(79, 70, 229, 0.38) 360deg
+  );
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4.2s ease-in-out infinite;
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeInUp 0.24s ease-out both;
+}

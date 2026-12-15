@@ -1,0 +1,7 @@
+benchmark,size,runs,p50_ms,p95_ms,max_ms,notes
+connect_tick,10,15,0.23,0.72,0.72,50:50 M/F cohort
+connect_tick,100,15,14.01,18.84,18.84,50:50 M/F cohort
+connect_tick,1000,5,818.53,1052.17,1052.17,50:50 M/F cohort
+daily_batch,50,3,16.59,19.28,19.28,single age cohort
+daily_batch,500,3,1996.34,2404.27,2404.27,single age cohort
+daily_batch,5000,1,1897.66,1897.66,1897.66,age-segmented cohorts
