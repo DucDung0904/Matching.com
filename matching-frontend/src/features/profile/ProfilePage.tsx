@@ -1252,6 +1252,7 @@ export const ProfilePage: React.FC = () => {
                             src={preset.url}
                             alt={preset.label}
                             loading="lazy"
+                            referrerPolicy="no-referrer"
                             className="w-full h-full object-cover object-top"
                           />
                         </button>

@@ -31,15 +31,16 @@ class DefaultAvatarCatalogTest {
     @Autowired private LegacyAvatarUpgradeRunner legacyAvatarUpgradeRunner;
 
     @Test
-    void curatedCatalogHas32UniqueLocalAvatarsAndDeterministicSelection() {
+    void curatedCatalogHas32UniqueWebUrlsAndDeterministicSelection() {
         List<String> all = DefaultAvatarCatalog.allCuratedAvatars();
         assertEquals(32, all.size());
         assertEquals(32, new HashSet<>(all).size());
 
         for (String url : all) {
-            assertTrue(url.startsWith("/avatars/"), "Unexpected path: " + url);
-            assertTrue(url.endsWith(".jpg"), "Expected jpg: " + url);
+            assertTrue(url.startsWith("https://"), "Expected https URL: " + url);
+            assertTrue(url.length() <= 300, "URL exceeds VARCHAR(300): " + url);
             assertFalse(url.toLowerCase().contains("dicebear"), "No dicebear allowed: " + url);
+            assertFalse(url.toLowerCase().contains("/avatars/"), "No local path allowed: " + url);
             assertFalse(DefaultAvatarCatalog.isLegacyOrBlank(url));
         }
 
@@ -47,19 +48,22 @@ class DefaultAvatarCatalogTest {
         assertTrue(DefaultAvatarCatalog.isLegacyOrBlank("   "));
         assertTrue(DefaultAvatarCatalog.isLegacyOrBlank("https://api.dicebear.com/7.x/adventurer/svg?seed=Test"));
         assertTrue(DefaultAvatarCatalog.isLegacyOrBlank("https://example.com/icon.svg"));
+        assertTrue(DefaultAvatarCatalog.isLegacyOrBlank("/avatars/girl_01.jpg"));
         assertFalse(DefaultAvatarCatalog.isLegacyOrBlank("https://res.cloudinary.com/demo/image/upload/custom.jpg"));
 
         String femalePick1 = DefaultAvatarCatalog.pickAvatarForUser(101L, "alice_test", Gender.FEMALE);
         String femalePick2 = DefaultAvatarCatalog.pickAvatarForUser(101L, "alice_test", Gender.FEMALE);
         assertEquals(femalePick1, femalePick2);
+        assertTrue(femalePick1.startsWith("https://"));
         assertTrue(DefaultAvatarCatalog.isCuratedAvatar(femalePick1));
 
         String malePick = DefaultAvatarCatalog.pickAvatarForUser(102L, "bob_test", Gender.MALE);
+        assertTrue(malePick.startsWith("https://"));
         assertTrue(DefaultAvatarCatalog.isCuratedAvatar(malePick));
     }
 
     @Test
-    void legacyAvatarUpgradeRunnerUpgradesDicebearAndBlankWhilePreservingCustomUrl() {
+    void legacyAvatarUpgradeRunnerUpgradesDicebearBlankAndLocalWhilePreservingCustomUrl() {
         String customUrl = "https://res.cloudinary.com/demo/image/upload/custom_user_photo.jpg";
         AuthDtos.AuthResponse dicebearUser = matchingAppService.register(new AuthDtos.RegisterRequest(
                 "legacy_db_user",
@@ -85,6 +89,18 @@ class DefaultAvatarCatalogTest {
                 "coding,coffee,travel",
                 null
         ));
+        AuthDtos.AuthResponse localUser = matchingAppService.register(new AuthDtos.RegisterRequest(
+                "legacy_local_user",
+                "legacy_local_user@test.local",
+                "Pass#1234",
+                "Legacy Local",
+                22,
+                Gender.FEMALE,
+                Gender.MALE,
+                "Bio hợp lệ tối thiểu hai mươi ký tự để kiểm thử nâng cấp path cục bộ.",
+                "music,travel,coffee",
+                "/avatars/girl_01.jpg"
+        ));
         AuthDtos.AuthResponse customUser = matchingAppService.register(new AuthDtos.RegisterRequest(
                 "custom_url_user",
                 "custom_url_user@test.local",
@@ -104,23 +120,36 @@ class DefaultAvatarCatalogTest {
             blankProfile.setAvatarUrl("   ");
             profileRepository.save(blankProfile);
 
-            // Người dùng đăng ký mới không truyền avatar đã nhận ảnh từ catalog, không phải DiceBear
+            // Người dùng đăng ký mới không truyền avatar đã nhận URL ảnh thật trực tuyến, không phải DiceBear hay /avatars/
             assertFalse(DefaultAvatarCatalog.isLegacyOrBlank(blankUser.profile().avatarUrl()));
-            assertTrue(blankUser.profile().avatarUrl().startsWith("/avatars/"));
+            assertTrue(blankUser.profile().avatarUrl().startsWith("https://"));
 
             int upgraded = legacyAvatarUpgradeRunner.upgradeLegacyAvatars();
-            assertTrue(upgraded >= 2, "Expected at least 2 legacy profiles upgraded, got " + upgraded);
+            assertTrue(upgraded >= 3, "Expected at least 3 legacy profiles upgraded, got " + upgraded);
 
             Profile upgradedDicebear = profileRepository.findByUserId(dicebearUser.userId()).orElseThrow();
             Profile upgradedBlank = profileRepository.findByUserId(blankUser.userId()).orElseThrow();
+            Profile upgradedLocal = profileRepository.findByUserId(localUser.userId()).orElseThrow();
             Profile preservedCustom = profileRepository.findByUserId(customUser.userId()).orElseThrow();
 
             assertFalse(DefaultAvatarCatalog.isLegacyOrBlank(upgradedDicebear.getAvatarUrl()));
-            assertTrue(upgradedDicebear.getAvatarUrl().startsWith("/avatars/"));
-            assertTrue(upgradedBlank.getAvatarUrl().startsWith("/avatars/"));
+            assertTrue(upgradedDicebear.getAvatarUrl().startsWith("https://"));
+            assertTrue(DefaultAvatarCatalog.isCuratedAvatar(upgradedDicebear.getAvatarUrl()));
+
+            assertTrue(upgradedBlank.getAvatarUrl().startsWith("https://"));
+            assertTrue(DefaultAvatarCatalog.isCuratedAvatar(upgradedBlank.getAvatarUrl()));
+
+            assertTrue(upgradedLocal.getAvatarUrl().startsWith("https://"));
+            assertTrue(DefaultAvatarCatalog.isCuratedAvatar(upgradedLocal.getAvatarUrl()));
+
             assertEquals(customUrl, preservedCustom.getAvatarUrl());
         } finally {
-            Set<Long> cleanupIds = Set.of(dicebearUser.userId(), blankUser.userId(), customUser.userId());
+            Set<Long> cleanupIds = Set.of(
+                    dicebearUser.userId(),
+                    blankUser.userId(),
+                    localUser.userId(),
+                    customUser.userId()
+            );
             for (Long uid : cleanupIds) {
                 try {
                     matchingAppService.deleteAccount(uid);

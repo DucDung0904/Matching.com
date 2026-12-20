@@ -22,9 +22,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Tự động nâng cấp toàn bộ ảnh đại diện DiceBear / SVG cũ hoặc rỗng của người dùng hiện có trong CSDL
- * (kể cả khi chạy Cloud với APP_SEED_DEMO_USERS=false) sang bộ ảnh đời thực, khung cảnh & anime tĩnh (/avatars/*.jpg).
- * Bảo toàn các ảnh URL tùy chỉnh hợp lệ mà người dùng đã tự cập nhật, trừ khi bật cờ forceReplaceAllNonLocal.
+ * Tự động nâng cấp toàn bộ ảnh đại diện cũ (DiceBear, SVG, đường dẫn cục bộ /avatars/...) hoặc rỗng
+ * của người dùng hiện có trong CSDL (kể cả khi chạy Cloud với APP_SEED_DEMO_USERS=false) sang URL ảnh thật trực tuyến.
+ * Bảo toàn các ảnh URL ngoài tùy chỉnh hợp lệ mà người dùng đã tự cập nhật, trừ khi bật cờ forceReplaceAllNonLocal.
  */
 @Component
 public class LegacyAvatarUpgradeRunner {
@@ -102,7 +102,7 @@ public class LegacyAvatarUpgradeRunner {
         }
 
         boolean shouldReplace = DefaultAvatarCatalog.isLegacyOrBlank(current)
-                || (forceReplaceAllNonLocal && (current == null || !current.trim().startsWith("/avatars/")));
+                || (forceReplaceAllNonLocal && !DefaultAvatarCatalog.isCuratedAvatar(current));
         if (!shouldReplace) {
             return null;
         }

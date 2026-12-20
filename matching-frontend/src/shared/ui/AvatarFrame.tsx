@@ -46,6 +46,7 @@ export const AvatarFrame: React.FC<AvatarFrameProps> = ({
         <img
           src={avatarUrl!}
           alt={displayName}
+          referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
           className="w-full h-full object-cover transition-all duration-500"
           style={blurPx > 0 ? { filter: `blur(${blurPx}px) scale(1.08)` } : undefined}
@@ -112,6 +113,7 @@ export const ProfilePortraitBanner: React.FC<ProfilePortraitBannerProps> = ({
               <img
                 src={cleanUrl}
                 alt={displayName}
+                referrerPolicy="no-referrer"
                 onError={() => setImgError(true)}
                 className="w-full h-full object-cover rounded-full"
               />
@@ -121,6 +123,7 @@ export const ProfilePortraitBanner: React.FC<ProfilePortraitBannerProps> = ({
           <img
             src={cleanUrl}
             alt={displayName}
+            referrerPolicy="no-referrer"
             onError={() => setImgError(true)}
             className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-700 ease-out"
           />

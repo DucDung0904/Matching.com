@@ -11,47 +11,47 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Danh mục ảnh đại diện mặc định dạng ảnh tĩnh tự host (/avatars/*.jpg),
- * kết hợp đa dạng ảnh đời thực (nữ/nam), khung cảnh thiên nhiên/đời sống và nhân vật anime.
+ * Danh mục ảnh đại diện mặc định sử dụng URL ảnh thật trực tuyến (Unsplash, Pexels, Wallhaven, AniList),
+ * kết hợp đa dạng chân dung đời thực (nữ/nam), khung cảnh/đời sống và nhân vật anime.
  */
 public final class DefaultAvatarCatalog {
 
     private static final List<String> FEMALE_POOL = List.of(
-            "/avatars/girl_01.jpg",
-            "/avatars/girl_02.jpg",
-            "/avatars/girl_03.jpg",
-            "/avatars/girl_04.jpg",
-            "/avatars/girl_05.jpg",
-            "/avatars/girl_06.jpg",
-            "/avatars/girl_07.jpg",
-            "/avatars/girl_08.jpg",
-            "/avatars/girl_09.jpg",
-            "/avatars/anime_f_01.jpg",
-            "/avatars/anime_f_02.jpg",
-            "/avatars/anime_f_03.jpg",
-            "/avatars/anime_f_04.jpg",
-            "/avatars/scene_01.jpg",
-            "/avatars/scene_02.jpg",
-            "/avatars/scene_06.jpg",
-            "/avatars/life_01.jpg"
+            "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80",
+            "https://w.wallhaven.cc/full/rd/wallhaven-rdl7k7.jpg",
+            "https://w.wallhaven.cc/full/m9/wallhaven-m9xyg8.jpg",
+            "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80",
+            "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80",
+            "https://w.wallhaven.cc/full/v9/wallhaven-v9w635.jpg",
+            "https://images.unsplash.com/photo-1520813792240-56fc4a3765a7?auto=format&fit=crop&w=800&q=80",
+            "https://w.wallhaven.cc/full/kx/wallhaven-kx9qqd.jpg",
+            "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=800&q=80",
+            "https://w.wallhaven.cc/full/gp/wallhaven-gp7v2e.jpg",
+            "https://s4.anilist.co/file/anilistcdn/character/large/b176754-PCnpqIOkjhFk.png",
+            "https://s4.anilist.co/file/anilistcdn/character/large/b126824-MqsCncTO1qpv.png",
+            "https://w.wallhaven.cc/full/q6/wallhaven-q6vemq.jpg",
+            "https://w.wallhaven.cc/full/0p/wallhaven-0pogmn.jpg",
+            "https://w.wallhaven.cc/full/nm/wallhaven-nmxme9.jpg",
+            "https://w.wallhaven.cc/full/5y/wallhaven-5ym379.jpg",
+            "https://w.wallhaven.cc/full/o3/wallhaven-o3xvyp.jpg"
     );
 
     private static final List<String> MALE_POOL = List.of(
-            "/avatars/boy_01.jpg",
-            "/avatars/boy_02.jpg",
-            "/avatars/boy_03.jpg",
-            "/avatars/boy_04.jpg",
-            "/avatars/boy_05.jpg",
-            "/avatars/boy_06.jpg",
-            "/avatars/boy_07.jpg",
-            "/avatars/boy_08.jpg",
-            "/avatars/anime_m_01.jpg",
-            "/avatars/anime_m_02.jpg",
-            "/avatars/anime_m_03.jpg",
-            "/avatars/scene_03.jpg",
-            "/avatars/scene_04.jpg",
-            "/avatars/scene_05.jpg",
-            "/avatars/life_02.jpg"
+            "https://images.pexels.com/photos/17894651/pexels-photo-17894651.jpeg?auto=compress&cs=tinysrgb&w=800",
+            "https://images.pexels.com/photos/6636777/pexels-photo-6636777.jpeg?auto=compress&cs=tinysrgb&w=800",
+            "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=800&q=80",
+            "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80",
+            "https://images.pexels.com/photos/36061625/pexels-photo-36061625.jpeg?auto=compress&cs=tinysrgb&w=800",
+            "https://images.pexels.com/photos/3864115/pexels-photo-3864115.jpeg?auto=compress&cs=tinysrgb&w=800",
+            "https://images.pexels.com/photos/7490461/pexels-photo-7490461.jpeg?auto=compress&cs=tinysrgb&w=800",
+            "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=800&q=80",
+            "https://w.wallhaven.cc/full/m9/wallhaven-m9opdm.jpg",
+            "https://s4.anilist.co/file/anilistcdn/character/large/b27-Z5O02kQUydpT.jpg",
+            "https://s4.anilist.co/file/anilistcdn/character/large/b45627-CR68RyZmddGG.png",
+            "https://w.wallhaven.cc/full/nr/wallhaven-nr2jgw.jpg",
+            "https://w.wallhaven.cc/full/l8/wallhaven-l82kpr.jpg",
+            "https://w.wallhaven.cc/full/nr/wallhaven-nr7zq0.jpg",
+            "https://w.wallhaven.cc/full/ey/wallhaven-eyv7xl.jpg"
     );
 
     private static final List<String> GENERAL_POOL;
@@ -66,10 +66,10 @@ public final class DefaultAvatarCatalog {
     }
 
     private static final Map<String, String> PINNED_DEMO_AVATARS = Map.of(
-            "minh_khoa", "/avatars/boy_07.jpg",
-            "lan_anh", "/avatars/girl_08.jpg",
-            "thao_vy", "/avatars/anime_f_03.jpg",
-            "hoang_nam", "/avatars/scene_05.jpg"
+            "minh_khoa", "https://images.pexels.com/photos/7490461/pexels-photo-7490461.jpeg?auto=compress&cs=tinysrgb&w=800",
+            "lan_anh", "https://w.wallhaven.cc/full/kx/wallhaven-kx9qqd.jpg",
+            "thao_vy", "https://s4.anilist.co/file/anilistcdn/character/large/b126824-MqsCncTO1qpv.png",
+            "hoang_nam", "https://w.wallhaven.cc/full/nr/wallhaven-nr7zq0.jpg"
     );
 
     private DefaultAvatarCatalog() {}
@@ -100,7 +100,7 @@ public final class DefaultAvatarCatalog {
     }
 
     /**
-     * Nhận diện các đường dẫn ảnh SVG/avatar tạo tự động cũ hoặc chuỗi rỗng cần nâng cấp.
+     * Nhận diện các đường dẫn avatar cũ (DiceBear, SVG, ảnh cục bộ /avatars/...) hoặc chuỗi rỗng cần nâng cấp.
      */
     public static boolean isLegacyOrBlank(String avatarUrl) {
         if (avatarUrl == null || avatarUrl.isBlank()) {
@@ -110,6 +110,7 @@ public final class DefaultAvatarCatalog {
         return lower.contains("dicebear.com")
                 || lower.contains("ui-avatars.com")
                 || lower.contains("gravatar.com")
+                || lower.startsWith("/avatars/")
                 || lower.endsWith(".svg");
     }
 

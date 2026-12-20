@@ -145,8 +145,10 @@ class DemoUserSimulationTest {
             assertEquals(5, snap.getQuestionnaireAnswers().size(), "Phải đủ 5 câu trả lời bảng hỏi");
             assertEquals(1.0, snap.getProfileCompletion(), 0.01, "Độ hoàn thiện hồ sơ phải đạt 100%");
             assertNotNull(snap.getAvatarUrl(), "Thiếu avatar cho persona " + u.getUsername());
-            assertTrue(snap.getAvatarUrl().startsWith("/avatars/") && snap.getAvatarUrl().endsWith(".jpg"),
-                    "Avatar phải là ảnh tĩnh /avatars/*.jpg: " + snap.getAvatarUrl());
+            assertTrue(snap.getAvatarUrl().startsWith("https://"),
+                    "Avatar phải là URL ảnh trực tuyến https://: " + snap.getAvatarUrl());
+            assertTrue(DefaultAvatarCatalog.isCuratedAvatar(snap.getAvatarUrl()),
+                    "Avatar phải thuộc danh mục ảnh thật đã kiểm chứng: " + snap.getAvatarUrl());
             assertFalse(snap.getAvatarUrl().toLowerCase(Locale.ROOT).contains("dicebear"),
                     "Không được dùng DiceBear: " + snap.getAvatarUrl());
             personaAvatars.add(snap.getAvatarUrl());

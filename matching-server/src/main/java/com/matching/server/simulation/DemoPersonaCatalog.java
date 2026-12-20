@@ -56,7 +56,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 5, 2, 4},
                     new int[]{2, 2, 3, 2, 2},
                     0.88,
-                    "/avatars/girl_01.jpg"
+                    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80"
             ),
             new DemoPersonaSpec(
                     "sim_minh_thu",
@@ -72,7 +72,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 4, 4, 3, 4},
                     new int[]{2, 3, 2, 2, 2},
                     0.85,
-                    "/avatars/girl_02.jpg"
+                    "https://w.wallhaven.cc/full/rd/wallhaven-rdl7k7.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_khanh_linh",
@@ -88,7 +88,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 4, 2, 3},
                     new int[]{1, 2, 3, 1, 2},
                     0.79,
-                    "/avatars/anime_f_01.jpg"
+                    "https://w.wallhaven.cc/full/gp/wallhaven-gp7v2e.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_ha_my",
@@ -104,7 +104,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 4, 1, 3, 2},
                     new int[]{2, 2, 2, 2, 1},
                     0.84,
-                    "/avatars/girl_03.jpg"
+                    "https://w.wallhaven.cc/full/m9/wallhaven-m9xyg8.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_thuc_anh",
@@ -120,7 +120,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 2, 2, 3},
                     new int[]{2, 2, 1, 2, 3},
                     0.81,
-                    "/avatars/scene_01.jpg"
+                    "https://w.wallhaven.cc/full/0p/wallhaven-0pogmn.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_gia_han",
@@ -136,7 +136,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 3, 4, 4, 4},
                     new int[]{3, 2, 2, 2, 2},
                     0.91,
-                    "/avatars/girl_04.jpg"
+                    "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=800&q=80"
             ),
             new DemoPersonaSpec(
                     "sim_phuong_thao",
@@ -152,7 +152,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 4, 3, 5, 4},
                     new int[]{3, 1, 2, 3, 2},
                     0.86,
-                    "/avatars/scene_02.jpg"
+                    "https://w.wallhaven.cc/full/nm/wallhaven-nmxme9.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_quynh_nhu",
@@ -168,7 +168,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 4, 3, 4, 5},
                     new int[]{2, 2, 2, 3, 2},
                     0.77,
-                    "/avatars/girl_05.jpg"
+                    "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80"
             ),
             new DemoPersonaSpec(
                     "sim_ngoc_diep",
@@ -184,7 +184,7 @@ public final class DemoPersonaCatalog {
                     new int[]{1, 2, 3, 1, 3},
                     new int[]{3, 2, 2, 3, 2},
                     0.89,
-                    "/avatars/life_01.jpg"
+                    "https://w.wallhaven.cc/full/o3/wallhaven-o3xvyp.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_tuong_vy",
@@ -200,7 +200,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 2, 4, 1, 2},
                     new int[]{3, 2, 2, 3, 2},
                     0.74,
-                    "/avatars/anime_f_02.jpg"
+                    "https://s4.anilist.co/file/anilistcdn/character/large/b176754-PCnpqIOkjhFk.png"
             ),
             new DemoPersonaSpec(
                     "sim_diem_quynh",
@@ -216,7 +216,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 5, 2, 5, 3},
                     new int[]{2, 3, 1, 3, 2},
                     0.92,
-                    "/avatars/girl_06.jpg"
+                    "https://w.wallhaven.cc/full/v9/wallhaven-v9w635.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_yen_nhi",
@@ -232,7 +232,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 4, 3, 4, 4},
                     new int[]{2, 2, 2, 3, 2},
                     0.68,
-                    "/avatars/girl_07.jpg"
+                    "https://images.unsplash.com/photo-1520813792240-56fc4a3765a7?auto=format&fit=crop&w=800&q=80"
             ),
 
             // ======================= 12 NAM (MALE) =======================
@@ -250,7 +250,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 3, 5, 2, 4},
                     new int[]{2, 2, 3, 2, 2},
                     0.87,
-                    "/avatars/boy_01.jpg"
+                    "https://images.pexels.com/photos/17894651/pexels-photo-17894651.jpeg?auto=compress&cs=tinysrgb&w=800"
             ),
             new DemoPersonaSpec(
                     "sim_tuan_kiet",
@@ -266,7 +266,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 4, 2, 4},
                     new int[]{2, 2, 3, 1, 2},
                     0.83,
-                    "/avatars/anime_m_01.jpg"
+                    "https://w.wallhaven.cc/full/m9/wallhaven-m9opdm.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_nhat_minh",
@@ -282,7 +282,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 4, 4, 3, 3},
                     new int[]{1, 2, 2, 2, 2},
                     0.72,
-                    "/avatars/anime_m_02.jpg"
+                    "https://s4.anilist.co/file/anilistcdn/character/large/b27-Z5O02kQUydpT.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_quoc_bao",
@@ -298,7 +298,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 3, 2, 2, 3},
                     new int[]{2, 2, 1, 2, 2},
                     0.89,
-                    "/avatars/boy_02.jpg"
+                    "https://images.pexels.com/photos/6636777/pexels-photo-6636777.jpeg?auto=compress&cs=tinysrgb&w=800"
             ),
             new DemoPersonaSpec(
                     "sim_hai_dang",
@@ -314,7 +314,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 4, 1, 3, 2},
                     new int[]{2, 3, 2, 2, 1},
                     0.78,
-                    "/avatars/scene_03.jpg"
+                    "https://w.wallhaven.cc/full/nr/wallhaven-nr2jgw.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_tien_dat",
@@ -330,7 +330,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 3, 4, 4, 5},
                     new int[]{3, 2, 2, 2, 3},
                     0.90,
-                    "/avatars/boy_03.jpg"
+                    "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=800&q=80"
             ),
             new DemoPersonaSpec(
                     "sim_thanh_phong",
@@ -346,7 +346,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 4, 3, 5, 4},
                     new int[]{3, 2, 2, 3, 2},
                     0.82,
-                    "/avatars/boy_04.jpg"
+                    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=800&q=80"
             ),
             new DemoPersonaSpec(
                     "sim_duc_anh",
@@ -362,7 +362,7 @@ public final class DemoPersonaCatalog {
                     new int[]{1, 2, 4, 1, 3},
                     new int[]{3, 2, 2, 3, 2},
                     0.86,
-                    "/avatars/boy_05.jpg"
+                    "https://images.pexels.com/photos/36061625/pexels-photo-36061625.jpeg?auto=compress&cs=tinysrgb&w=800"
             ),
             new DemoPersonaSpec(
                     "sim_tri_dung",
@@ -378,7 +378,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 2, 3, 2, 2},
                     new int[]{3, 2, 2, 3, 2},
                     0.80,
-                    "/avatars/life_02.jpg"
+                    "https://w.wallhaven.cc/full/ey/wallhaven-eyv7xl.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_minh_quan",
@@ -394,7 +394,7 @@ public final class DemoPersonaCatalog {
                     new int[]{1, 3, 4, 1, 3},
                     new int[]{2, 2, 3, 2, 3},
                     0.65,
-                    "/avatars/scene_04.jpg"
+                    "https://w.wallhaven.cc/full/l8/wallhaven-l82kpr.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_hoang_phuc",
@@ -410,7 +410,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 5, 2, 5, 3},
                     new int[]{2, 3, 1, 3, 2},
                     0.93,
-                    "/avatars/anime_m_03.jpg"
+                    "https://s4.anilist.co/file/anilistcdn/character/large/b45627-CR68RyZmddGG.png"
             ),
             new DemoPersonaSpec(
                     "sim_trung_kien",
@@ -426,7 +426,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 4, 2, 4, 4},
                     new int[]{2, 2, 1, 3, 2},
                     0.76,
-                    "/avatars/boy_06.jpg"
+                    "https://images.pexels.com/photos/3864115/pexels-photo-3864115.jpeg?auto=compress&cs=tinysrgb&w=800"
             )
     );
 
