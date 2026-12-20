@@ -44,6 +44,8 @@ spring:
 
 # Cấu hình tầng Transport Hybrid (LAN + Cloud Internet) & Thuật toán Matching
 app:
+  flyway:
+    repair-before-migrate: ${APP_FLYWAY_REPAIR_BEFORE_MIGRATE:true}
   seed:
     demo-users: ${APP_SEED_DEMO_USERS:true}
   security:
