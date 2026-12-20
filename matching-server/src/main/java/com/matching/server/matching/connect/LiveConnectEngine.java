@@ -562,8 +562,8 @@ public class LiveConnectEngine {
             log.info("[LiveConnectActor] Phiên #{} chuyển sang CONNECTED giữa User {} và User {}!",
                     cs.getId(), cs.getUser1Id(), cs.getUser2Id());
 
-            pushUserConnectEvent(cs.getUser1Id(), "STARTED", "Kết nối hai chiều thành công! Bắt đầu trò chuyện trực tiếp P2P.");
-            pushUserConnectEvent(cs.getUser2Id(), "STARTED", "Kết nối hai chiều thành công! Bắt đầu trò chuyện trực tiếp P2P.");
+            pushUserConnectEvent(cs.getUser1Id(), "STARTED", "Kết nối hai chiều thành công! Bắt đầu trò chuyện trực tiếp.");
+            pushUserConnectEvent(cs.getUser2Id(), "STARTED", "Kết nối hai chiều thành công! Bắt đầu trò chuyện trực tiếp.");
             publishEventSafe(new LiveConnectSessionStateEvent(
                     cs.getId(), cs.getUser1Id(), cs.getUser2Id(), "CONNECTED", userId, null, cs.getCompatibilityScore()));
         } else {
@@ -833,7 +833,7 @@ public class LiveConnectEngine {
             if (remainingPartnerId != null) {
                 lastRecentlyEndedSessionByUser.put(remainingPartnerId, runtime);
                 pushUserConnectEvent(remainingPartnerId, "ENDED",
-                        "Đối phương đã mất kết nối mạng (UDP Heartbeat timeout). Phiên trò chuyện đã được đóng an toàn.");
+                        "Đối phương đã mất kết nối mạng. Phiên trò chuyện đã được đóng an toàn.");
             }
         }
     }
@@ -1368,7 +1368,7 @@ public class LiveConnectEngine {
                         optIn,
                         customMessage != null ? customMessage : ("PROPOSED".equals(rt.entity.getStatus())
                                 ? "Đã tìm thấy người phù hợp! Hãy xác nhận trong 10 giây."
-                                : "Đang trong phiên trò chuyện trực tiếp P2P."),
+                                : "Đang trong phiên trò chuyện trực tiếp."),
                         view
                 );
             }
@@ -1433,7 +1433,7 @@ public class LiveConnectEngine {
                 onlineCount,
                 queuedCount,
                 optIn,
-                customMessage != null ? customMessage : "Sẵn sàng ghép cặp trực tiếp với người đang online trong mạng LAN.",
+                customMessage != null ? customMessage : "Sẵn sàng ghép cặp trực tiếp với người đang trực tuyến.",
                 null
         );
     }

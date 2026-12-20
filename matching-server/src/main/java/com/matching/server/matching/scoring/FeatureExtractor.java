@@ -388,7 +388,7 @@ public class FeatureExtractor {
         if (candidateB.isOnlineNow()) {
             reasons.add(new MatchReasonDto(
                     "ACTIVE_ONLINE",
-                    "Đang trực tuyến trên mạng LAN",
+                    "Đang trực tuyến ngay lúc này",
                     round4(features.get(FEAT_ACTIVITY) * weights.get(FEAT_ACTIVITY))
             ));
         } else if (features.get(FEAT_ACTIVITY) >= 0.80) {

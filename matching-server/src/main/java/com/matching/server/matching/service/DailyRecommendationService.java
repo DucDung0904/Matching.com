@@ -260,7 +260,7 @@ public class DailyRecommendationService {
 
         String emptyReason = null;
         if (cards.isEmpty()) {
-            emptyReason = "Hiện chưa có ứng viên nào trong mạng LAN thỏa mãn đồng thời bộ lọc giới tính và độ tuổi hai chiều của bạn. Bạn có thể mở rộng khoảng tuổi tìm kiếm ở mục Hồ Sơ Của Tôi.";
+            emptyReason = "Hiện chưa có ứng viên nào thỏa mãn đồng thời bộ lọc giới tính và độ tuổi hai chiều của bạn. Bạn có thể mở rộng khoảng tuổi tìm kiếm ở mục Hồ Sơ Của Tôi.";
         }
 
         return new TodayRecommendationsResponse(

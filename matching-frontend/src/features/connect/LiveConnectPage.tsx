@@ -262,6 +262,13 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
     return peerPresenceByUserId[partner.userId] || partner.peerNode || null;
   }, [partner, peerPresenceByUserId]);
 
+  const isLanDirect = Boolean(
+    agentConnected &&
+      effectivePartnerPeer?.lanIp &&
+      effectivePartnerPeer.lanIp !== 'cloud-relay' &&
+      (effectivePartnerPeer.tcpChatPort || 0) > 0
+  );
+
   const liveOnlinePeers = useMemo(() => {
     return Object.values(peerPresenceByUserId)
       .filter((p) => p.online && p.userId !== user?.userId)
@@ -353,7 +360,7 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
           </h1>
           <p className="font-body-md md:text-body-lg text-on-surface-variant mt-1 max-w-xl">
             Ghép nhanh hai thành viên đang trực tuyến thỏa mãn lọc cứng hai chiều. Đề xuất xác nhận
-            10 giây và trò chuyện trực tiếp P2P qua mạng LAN.
+            10 giây và mở phòng trò chuyện thời gian thực ngay lập tức.
           </p>
         </div>
 
@@ -590,10 +597,12 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
                   className="mx-auto mb-3"
                 />
                 <h3 className="font-headline-sm text-headline-sm text-on-surface">
-                  Phòng trò chuyện P2P với {partner.displayName} đã mở!
+                  Phòng trò chuyện với {partner.displayName} đã mở!
                 </h3>
                 <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                  Tin nhắn được truyền trực tiếp qua TCP Socket giữa hai Peer Agent trong mạng LAN.
+                  {isLanDirect
+                    ? 'Tin nhắn được truyền trực tiếp qua TCP Socket giữa hai Peer Agent trong mạng LAN.'
+                    : 'Tin nhắn được truyền thời gian thực bảo mật qua Cloud WebSocket (WSS) và đồng bộ lịch sử an toàn.'}
                 </p>
               </div>
             ) : (
@@ -781,9 +790,9 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
 
                   <p className="font-body-md text-body-md text-on-surface-variant mb-6">
                     {activeSession?.mutualMatchCreated
-                      ? 'Cả hai bên đã chọn Tiếp tục kết bạn. Hồ sơ đối phương đã có mặt trong mục Tin Nhắn P2P.'
+                      ? 'Cả hai bên đã chọn Tiếp tục kết bạn. Hồ sơ đối phương đã có mặt trong mục Tin Nhắn.'
                       : activeSession?.endReason === 'PARTNER_DISCONNECTED'
-                      ? 'Đối phương bị gián đoạn kết nối mạng (UDP Heartbeat timeout) nên phiên được đóng an toàn.'
+                      ? 'Đối phương bị gián đoạn kết nối mạng nên phiên trò chuyện đã được đóng an toàn.'
                       : 'Cảm ơn bạn đã chia sẻ cuộc trò chuyện chân thành. Bạn có thể quét kết nối mới bất kỳ lúc nào.'}
                   </p>
 

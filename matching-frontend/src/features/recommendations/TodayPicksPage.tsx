@@ -1230,10 +1230,10 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
                     </div>
                     <div>
                       <h4 className="font-label-lg text-label-lg text-on-surface">
-                        Trò chuyện P2P trực tiếp
+                        Trò chuyện thời gian thực Hybrid
                       </h4>
                       <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
-                        Kết nối TCP/UDP trực tiếp giữa hai Peer Agent trong mạng LAN.
+                        Tự động tối ưu giữa Cloud Relay bảo mật trên Internet và TCP/UDP P2P khi cùng mạng LAN.
                       </p>
                     </div>
                   </div>

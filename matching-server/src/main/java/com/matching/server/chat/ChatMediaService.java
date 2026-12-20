@@ -291,14 +291,16 @@ public class ChatMediaService {
         ChatProperties.Media m = chatProperties.getMedia();
         long timestamp = System.currentTimeMillis() / 1000L;
         String publicId = "matching/conv_" + convId + "/" + mediaRef;
-        String signatureBase = "public_id=" + publicId + "&timestamp=" + timestamp + m.getCloudinaryApiSecret();
+        String apiKey = m.getCloudinaryApiKey().trim();
+        String apiSecret = m.getCloudinaryApiSecret().trim();
+        String signatureBase = "public_id=" + publicId + "&timestamp=" + timestamp + apiSecret;
         String signature = sha1Hex(signatureBase);
         String dataUri = "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
 
         String form = "file=" + urlEncode(dataUri)
                 + "&public_id=" + urlEncode(publicId)
                 + "&timestamp=" + timestamp
-                + "&api_key=" + urlEncode(m.getCloudinaryApiKey())
+                + "&api_key=" + urlEncode(apiKey)
                 + "&signature=" + signature;
 
         String endpoint = "https://api.cloudinary.com/v1_1/" + m.getCloudinaryCloudName().trim() + "/auto/upload";
@@ -354,11 +356,13 @@ public class ChatMediaService {
             String resourceType = secureUrl.contains("/raw/upload/") ? "raw" : "image";
 
             ChatProperties.Media m = chatProperties.getMedia();
+            String apiKey = m.getCloudinaryApiKey().trim();
+            String apiSecret = m.getCloudinaryApiSecret().trim();
             long timestamp = System.currentTimeMillis() / 1000L;
-            String signature = sha1Hex("public_id=" + publicId + "&timestamp=" + timestamp + m.getCloudinaryApiSecret());
+            String signature = sha1Hex("public_id=" + publicId + "&timestamp=" + timestamp + apiSecret);
             String form = "public_id=" + urlEncode(publicId)
                     + "&timestamp=" + timestamp
-                    + "&api_key=" + urlEncode(m.getCloudinaryApiKey())
+                    + "&api_key=" + urlEncode(apiKey)
                     + "&signature=" + signature;
 
             String endpoint = "https://api.cloudinary.com/v1_1/" + m.getCloudinaryCloudName().trim()
