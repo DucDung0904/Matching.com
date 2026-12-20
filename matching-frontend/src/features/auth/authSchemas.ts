@@ -16,11 +16,15 @@ export const registerSchema = z.object({
     .trim()
     .min(3, 'Tên đăng nhập phải từ 3 đến 50 ký tự')
     .max(50, 'Tên đăng nhập tối đa 50 ký tự'),
-  email: z.string().trim().email('Địa chỉ email không đúng định dạng'),
+  email: z
+    .string()
+    .trim()
+    .email('Địa chỉ email không đúng định dạng')
+    .max(100, 'Email tối đa 100 ký tự'),
   password: z
     .string()
     .min(4, 'Mật khẩu phải có tối thiểu 4 ký tự')
-    .max(100, 'Mật khẩu tối đa 100 ký tự'),
+    .max(72, 'Mật khẩu tối đa 72 ký tự'),
   displayName: z
     .string()
     .trim()

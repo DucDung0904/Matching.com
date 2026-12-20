@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Client } from '@stomp/stompjs';
 import {
   ChatMessageItem,
+  ConversationSummaryDto,
   DeliveryState,
   FileTransferProgress,
   KeysetHistoryResponseDto,
@@ -45,6 +46,7 @@ interface P2PState {
   setAgentConnected: (connected: boolean) => void;
   setAgentClient: (client: PeerAgentClient | null) => void;
   setActiveChatPartnerId: (partnerUserId: number | null) => void;
+  hydrateConversationSummaries: (items: ConversationSummaryDto[]) => void;
   markPartnerRead: (partnerUserId: number) => void;
   markAllRead: () => void;
   upsertPeerPresence: (peer: PeerNodeDto) => void;
@@ -119,6 +121,15 @@ function clearAllTypingAutoTimers(): void {
     window.clearTimeout(handle);
   }
   typingAutoClearTimers.clear();
+}
+
+function isPartnerLanReachable(
+  targetPeer: PeerNodeDto | null | undefined,
+  portField: 'tcpChatPort' | 'tcpFilePort' | 'udpPeerPort'
+): boolean {
+  if (!targetPeer || !targetPeer.online) return false;
+  if (!targetPeer.lanIp || targetPeer.lanIp === 'cloud-relay') return false;
+  return (targetPeer[portField] || 0) > 0;
 }
 
 function formatTimeLabel(epochMs?: number): string {
@@ -207,6 +218,30 @@ export const useP2PStore = create<P2PState>((set, get) => ({
       delete nextUnread[partnerUserId];
       return {
         activeChatPartnerId: partnerUserId,
+        unreadByPartner: nextUnread,
+      };
+    }),
+
+  hydrateConversationSummaries: (items) =>
+    set((state) => {
+      if (!items || items.length === 0) return state;
+      const nextConvIds = { ...state.conversationIdByPartner };
+      const nextUnread = { ...state.unreadByPartner };
+      for (const item of items) {
+        if (item.partnerUserId > 0) {
+          if (item.conversationId > 0) {
+            nextConvIds[item.partnerUserId] = item.conversationId;
+          }
+          if (item.unreadCount > 0 && state.activeChatPartnerId !== item.partnerUserId) {
+            nextUnread[item.partnerUserId] = Math.max(
+              nextUnread[item.partnerUserId] || 0,
+              item.unreadCount
+            );
+          }
+        }
+      }
+      return {
+        conversationIdByPartner: nextConvIds,
         unreadByPartner: nextUnread,
       };
     }),
@@ -751,7 +786,8 @@ export const useP2PStore = create<P2PState>((set, get) => ({
 
   sendTextMessage: ({ targetUserId, targetPeer, content, conversationId }) => {
     const client = get().agentClient;
-    const useLanAgent = get().agentConnected && Boolean(client);
+    const partnerIsCloudOnly = targetPeer?.lanIp === 'cloud-relay';
+    const useLanAgent = get().agentConnected && Boolean(client) && !partnerIsCloudOnly;
     const clientMsgId = generateClientMsgId();
     const sentAt = Date.now();
     const targetIp = targetPeer?.lanIp || '';
@@ -785,7 +821,7 @@ export const useP2PStore = create<P2PState>((set, get) => ({
       return;
     }
 
-    // Chế độ Hybrid Cloud Relay (Internet / 4G / Điện thoại không có Java Peer Agent)
+    // Chế độ Hybrid Cloud Relay (Internet / 4G / cặp lai LAN <-> Cloud)
     get().appendMessage(targetUserId, {
       id: clientMsgId,
       conversationId: effectiveConvId,
@@ -814,14 +850,18 @@ export const useP2PStore = create<P2PState>((set, get) => ({
           if (res.acceptedItems && res.acceptedItems.length > 0) {
             get().markMessagesServerSynced(res.acceptedItems);
             get().updateMessageDelivery(clientMsgId, 'DELIVERED_CLOUD');
+          } else if (res.rejectedItems && res.rejectedItems.length > 0) {
+            get().updateMessageDelivery(clientMsgId, 'EXPIRED');
           } else {
             get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
           }
         })
         .catch(() => {
-          get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
           if (retryLeft > 0) {
+            get().updateMessageDelivery(clientMsgId, 'SENDING');
             window.setTimeout(() => attemptCloudUpload(retryLeft - 1), 2500);
+          } else {
+            get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
           }
         });
     };
@@ -830,7 +870,7 @@ export const useP2PStore = create<P2PState>((set, get) => ({
 
   sendTypingSignal: ({ targetUserId, targetPeer, typing, charCount }) => {
     const client = get().agentClient;
-    if (get().agentConnected && client) {
+    if (get().agentConnected && client && isPartnerLanReachable(targetPeer, 'udpPeerPort')) {
       const targetIp = targetPeer?.lanIp || '';
       const targetUdpPort = targetPeer?.udpPeerPort || 0;
 
@@ -845,7 +885,7 @@ export const useP2PStore = create<P2PState>((set, get) => ({
       return;
     }
 
-    // Chế độ Hybrid Cloud Relay: gửi tín hiệu "Đang nhập..." qua STOMP (tiết lưu 450ms)
+    // Chế độ Hybrid Cloud Relay hoặc cặp lai LAN <-> Cloud: gửi tín hiệu qua STOMP (tiết lưu 450ms)
     const now = Date.now();
     const lastSent = lastCloudTypingSentByPartner.get(targetUserId) || 0;
     if (!typing || now - lastSent >= 450) {
@@ -856,7 +896,8 @@ export const useP2PStore = create<P2PState>((set, get) => ({
 
   sendHeartGreeting: ({ targetUserId, targetDisplayName, myDisplayName, targetPeer }) => {
     const client = get().agentClient;
-    const useLanAgent = get().agentConnected && Boolean(client);
+    const useLanAgent =
+      get().agentConnected && Boolean(client) && isPartnerLanReachable(targetPeer, 'udpPeerPort');
     const note = `${myDisplayName} vừa gửi lời chào thả tim cho bạn!`;
     const sentAt = Date.now();
 
@@ -883,7 +924,7 @@ export const useP2PStore = create<P2PState>((set, get) => ({
       return;
     }
 
-    // Chế độ Hybrid Cloud Relay: gửi tim qua /api/chat/sync (type=4) -> STOMP đẩy ngay tới đối phương
+    // Chế độ Hybrid Cloud Relay hoặc cặp lai LAN <-> Cloud: gửi tim qua /api/chat/sync (type=4)
     const clientMsgId = generateClientMsgId();
     const effectiveConvId = get().conversationIdByPartner[targetUserId];
     get().appendMessage(targetUserId, {
@@ -911,6 +952,8 @@ export const useP2PStore = create<P2PState>((set, get) => ({
         if (res.acceptedItems?.length) {
           get().markMessagesServerSynced(res.acceptedItems);
           get().updateMessageDelivery(clientMsgId, 'DELIVERED_CLOUD');
+        } else {
+          get().updateMessageDelivery(clientMsgId, 'EXPIRED');
         }
       })
       .catch(() => {
@@ -920,7 +963,8 @@ export const useP2PStore = create<P2PState>((set, get) => ({
 
   sendFile: ({ targetUserId, targetPeer, file }) => {
     const client = get().agentClient;
-    const useLanAgent = get().agentConnected && Boolean(client);
+    const useLanAgent =
+      get().agentConnected && Boolean(client) && isPartnerLanReachable(targetPeer, 'tcpFilePort');
     const mimeType = file.type || 'application/octet-stream';
     const isImage = mimeType.startsWith('image/');
 
@@ -966,7 +1010,7 @@ export const useP2PStore = create<P2PState>((set, get) => ({
       return;
     }
 
-    // Chế độ Hybrid Cloud Relay: tải lên /api/chat/media (JWT + magic bytes) -> đồng bộ tin kèm mediaRef
+    // Chế độ Hybrid Cloud Relay / cặp lai: tải lên /api/chat/media -> đồng bộ tin kèm mediaRef
     const clientMsgId = generateClientMsgId();
     const sentAt = Date.now();
     const effectiveConvId = get().conversationIdByPartner[targetUserId];
@@ -1016,6 +1060,8 @@ export const useP2PStore = create<P2PState>((set, get) => ({
         if (syncRes.acceptedItems?.length) {
           get().markMessagesServerSynced(syncRes.acceptedItems);
           get().updateMessageDelivery(clientMsgId, 'DELIVERED_CLOUD');
+        } else {
+          get().updateMessageDelivery(clientMsgId, 'EXPIRED');
         }
         set((state) => {
           const list = state.messagesByPartner[targetUserId] || [];
@@ -1038,7 +1084,7 @@ export const useP2PStore = create<P2PState>((set, get) => ({
         });
       })
       .catch(() => {
-        get().updateMessageDelivery(clientMsgId, 'QUEUED_OFFLINE');
+        get().updateMessageDelivery(clientMsgId, 'EXPIRED');
       });
   },
 

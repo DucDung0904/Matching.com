@@ -218,6 +218,35 @@ public class PeerRegistryService {
         return registry.get(userId);
     }
 
+    public void markPeerOffline(Long userId) {
+        if (userId == null) return;
+        Set<String> sessions = webSessionsByUser.remove(userId);
+        if (sessions != null) {
+            for (String sid : sessions) {
+                userByWebSession.remove(sid);
+            }
+        }
+        lastDbOnlineSyncByUser.remove(userId);
+        PeerNodeDto removed = registry.remove(userId);
+        if (removed != null && removed.online()) {
+            PeerNodeDto offlineNode = new PeerNodeDto(
+                    removed.userId(),
+                    removed.username(),
+                    removed.lanIp(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    false,
+                    LocalDateTime.now()
+            );
+            messagingTemplate.convertAndSend("/topic/peers", offlineNode);
+            if (onPeerOfflineListener != null) {
+                onPeerOfflineListener.accept(userId);
+            }
+        }
+    }
+
     public List<PeerNodeDto> getAllPeers() {
         return new ArrayList<>(registry.values());
     }

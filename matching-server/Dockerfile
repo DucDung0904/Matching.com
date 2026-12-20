@@ -17,7 +17,8 @@ RUN mvn -B -q clean package -DskipTests
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+RUN apk add --no-cache tzdata \
+    && addgroup -S appgroup && adduser -S appuser -G appgroup \
     && mkdir -p /app/chat-media-storage /app/chat-archive \
     && chown -R appuser:appgroup /app
 
@@ -25,10 +26,14 @@ COPY --from=builder /build/target/*.jar /app/app.jar
 USER appuser
 
 ENV PORT=8080 \
+    TZ=Asia/Ho_Chi_Minh \
     APP_UDP_ENABLED=false \
+    APP_SEED_DEMO_USERS=false \
+    APP_DEMO_SIMULATION_ENABLED=false \
+    APP_ADMIN_METRICS_ENABLED=false \
     DB_POOL_MAX=5 \
     JPA_DDL_AUTO=validate \
-    JAVA_TOOL_OPTIONS="-Xms96m -Xmx280m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
+    JAVA_TOOL_OPTIONS="-Xms96m -Xmx280m -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -Duser.timezone=Asia/Ho_Chi_Minh -Djava.security.egd=file:/dev/./urandom"
 
 EXPOSE 8080
 

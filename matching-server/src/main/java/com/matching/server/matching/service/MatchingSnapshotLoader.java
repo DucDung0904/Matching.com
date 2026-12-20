@@ -90,6 +90,8 @@ public class MatchingSnapshotLoader {
                 .collect(Collectors.groupingBy(ProfileInterest::getUserId));
         Map<Long, Preference> prefsByUser = preferenceRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(Preference::getUserId, p -> p));
+        Map<Long, List<QuestionnaireAnswer>> qaByUser = questionnaireAnswerRepository.findByUserIdIn(userIds).stream()
+                .collect(Collectors.groupingBy(QuestionnaireAnswer::getUserId));
         Map<Long, UserStats> statsByUser = userStatsRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(UserStats::getUserId, s -> s));
 
@@ -101,7 +103,7 @@ public class MatchingSnapshotLoader {
                     p, u, prefsByUser.get(uid), statsByUser.get(uid),
                     interestsById,
                     profileInterestsByUser.getOrDefault(uid, Collections.emptyList()),
-                    Collections.emptyList(),
+                    qaByUser.getOrDefault(uid, Collections.emptyList()),
                     now
             ));
         }
@@ -180,16 +182,20 @@ public class MatchingSnapshotLoader {
             }
         }
 
-        // Bổ sung hành động LIKE / SKIP từ bảng impressions
-        for (Impression imp : impressionRepository.findAll()) {
-            Long uid = imp.getUserId();
-            Long cid = imp.getCandidateId();
-            if ("LIKE".equalsIgnoreCase(imp.getAction()) || "ACCEPT".equalsIgnoreCase(imp.getAction())) {
+        // Bổ sung hành động LIKE / SKIP từ bảng impressions (truy vấn nhẹ 5 cột, bỏ qua TEXT JSON)
+        for (Object[] row : impressionRepository.findLightweightSignals()) {
+            if (row == null || row.length < 5 || row[0] == null || row[1] == null) continue;
+            Long uid = ((Number) row[0]).longValue();
+            Long cid = ((Number) row[1]).longValue();
+            String action = row[2] != null ? String.valueOf(row[2]) : "";
+            LocalDateTime actionAt = row[3] instanceof LocalDateTime dt ? dt : null;
+            LocalDateTime shownAt = row[4] instanceof LocalDateTime dt ? dt : null;
+            if ("LIKE".equalsIgnoreCase(action) || "ACCEPT".equalsIgnoreCase(action)) {
                 directedLikes.add(HardFilterContext.directedPairKey(uid, cid));
                 likedTargetIdsByUser.computeIfAbsent(uid, k -> new LinkedHashSet<>()).add(cid);
-            } else if ("SKIP".equalsIgnoreCase(imp.getAction())) {
+            } else if ("SKIP".equalsIgnoreCase(action)) {
                 String key = HardFilterContext.directedPairKey(uid, cid);
-                LocalDateTime ts = imp.getActionAt() != null ? imp.getActionAt() : imp.getShownAt();
+                LocalDateTime ts = actionAt != null ? actionAt : shownAt;
                 LocalDateTime prev = directedLastSkipAt.get(key);
                 if (prev == null || (ts != null && ts.isAfter(prev))) {
                     directedLastSkipAt.put(key, ts);

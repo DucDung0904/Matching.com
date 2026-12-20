@@ -2,7 +2,9 @@ package com.matching.server.matching.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.matching.server.config.DemoSimulationProperties;
 import com.matching.server.config.MatchingProperties;
+import com.matching.server.entity.User;
 import com.matching.server.dto.DailyRecommendationDtos.*;
 import com.matching.server.dto.PeerNodeDto;
 import com.matching.server.dto.SwipeDtos;
@@ -20,11 +22,13 @@ import com.matching.server.matching.service.MatchingSnapshotLoader.LoadedPopulat
 import com.matching.server.repository.DailyPickRepository;
 import com.matching.server.repository.ImpressionRepository;
 import com.matching.server.repository.UserBlockRepository;
+import com.matching.server.repository.UserRepository;
 import com.matching.server.repository.UserStatsRepository;
 import com.matching.server.service.MatchingAppService;
 import com.matching.server.service.PeerRegistryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
@@ -60,6 +64,8 @@ public class DailyRecommendationService {
     private final MatchingAppService matchingAppService;
     private final MatchingProperties properties;
     private final ObjectMapper objectMapper;
+    private final DemoSimulationProperties demoSimulationProperties;
+    private final UserRepository userRepository;
 
     // Lưu tối đa 1.000 idempotencyKey gần nhất theo LRU (tránh rò rỉ bộ nhớ khi soak dài ngày)
     private final Map<String, RecommendationActionResponse> processedIdempotencyKeys =
@@ -84,6 +90,28 @@ public class DailyRecommendationService {
             MatchingProperties properties,
             ObjectMapper objectMapper
     ) {
+        this(snapshotLoader, hardFilterService, scoringService, dailyPickAllocator,
+                dailyPickRepository, impressionRepository, userStatsRepository, userBlockRepository,
+                peerRegistryService, matchingAppService, properties, objectMapper, null, null);
+    }
+
+    @Autowired
+    public DailyRecommendationService(
+            MatchingSnapshotLoader snapshotLoader,
+            HardFilterService hardFilterService,
+            ScoringService scoringService,
+            DailyPickAllocator dailyPickAllocator,
+            DailyPickRepository dailyPickRepository,
+            ImpressionRepository impressionRepository,
+            UserStatsRepository userStatsRepository,
+            UserBlockRepository userBlockRepository,
+            PeerRegistryService peerRegistryService,
+            MatchingAppService matchingAppService,
+            MatchingProperties properties,
+            ObjectMapper objectMapper,
+            DemoSimulationProperties demoSimulationProperties,
+            UserRepository userRepository
+    ) {
         this.snapshotLoader = snapshotLoader;
         this.hardFilterService = hardFilterService;
         this.scoringService = scoringService;
@@ -96,6 +124,8 @@ public class DailyRecommendationService {
         this.matchingAppService = matchingAppService;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.demoSimulationProperties = demoSimulationProperties;
+        this.userRepository = userRepository;
     }
 
     /**
@@ -110,18 +140,29 @@ public class DailyRecommendationService {
                 dailyPickAllocator.getStrategyName(), today);
         LoadedPopulationBundle bundle = snapshotLoader.loadPopulationBundle(Set.of(), Map.of());
         Map<Long, Integer> existingExposures = loadCandidateExposureCountsForDate(today);
+        Set<Long> simulatedUserIds = resolveSimulatedUserIds();
 
-        // Chỉ phân bổ cho những người dùng chưa có danh sách đóng băng trong ngày
+        // Chỉ phân bổ cho những người dùng thật chưa có danh sách đóng băng trong ngày
+        // (người dùng mô phỏng vẫn nằm trong population làm ứng viên nhưng không tiêu tốn dailyExposureCap)
         Map<Long, UserMatchingSnapshot> pendingViewers = new LinkedHashMap<>();
         for (Map.Entry<Long, UserMatchingSnapshot> e : bundle.snapshotsByUserId().entrySet()) {
+            if (simulatedUserIds.contains(e.getKey())) {
+                continue;
+            }
             List<DailyPick> existing = dailyPickRepository.findByUserIdAndPickDateOrderByRankOrderAsc(e.getKey(), today);
             if (existing.isEmpty()) {
                 pendingViewers.put(e.getKey(), e.getValue());
             }
         }
 
+        if (pendingViewers.isEmpty()) {
+            log.info("[DailyRecommendations] Không có người dùng thật mới cần phân bổ lô ngày {}.", today);
+            return;
+        }
+
         Map<Long, List<CandidateAllocation>> batchAllocations = dailyPickAllocator.allocateDailyBatch(
                 bundle.snapshotsByUserId(),
+                pendingViewers.keySet(),
                 bundle.hardFilterContext(),
                 bundle.scoringContext(),
                 existingExposures,
@@ -137,6 +178,21 @@ public class DailyRecommendationService {
             }
         }
         log.info("[DailyRecommendations] Hoàn tất lô gợi ý ngày {} cho {} người dùng.", today, generatedUsers);
+    }
+
+    private Set<Long> resolveSimulatedUserIds() {
+        if (demoSimulationProperties == null || userRepository == null) {
+            return Collections.emptySet();
+        }
+        String domain = demoSimulationProperties.getEmailDomain();
+        if (domain == null || domain.isBlank()) {
+            return Collections.emptySet();
+        }
+        Set<Long> ids = new HashSet<>();
+        for (User u : userRepository.findByEmailEndingWithIgnoreCase("@" + domain.trim())) {
+            ids.add(u.getId());
+        }
+        return ids;
     }
 
     /**
@@ -182,12 +238,17 @@ public class DailyRecommendationService {
             if (blockedIds.contains(pick.getCandidateId())) {
                 continue;
             }
+            UserMatchingSnapshot candidate = snapshotsById.get(pick.getCandidateId());
+            if ("PENDING".equalsIgnoreCase(pick.getStatus())
+                    && candidate != null
+                    && !hardFilterService.passesReciprocalDemographicFilter(viewer, candidate)) {
+                continue;
+            }
             if (!"PENDING".equalsIgnoreCase(pick.getStatus())) {
                 actedOrViewed++;
             } else {
                 pendingCount++;
             }
-            UserMatchingSnapshot candidate = snapshotsById.get(pick.getCandidateId());
             if (candidate != null) {
                 cards.add(toCardDto(pick, viewer, candidate));
             }
@@ -466,8 +527,12 @@ public class DailyRecommendationService {
             }
         }
         List<String> allVi = new ArrayList<>(candidate.getInterestNamesViByCode().values());
-        PeerNodeDto peerNode = peerRegistryService.getPeerNode(candidate.getUserId());
-        boolean online = peerNode != null && peerNode.online();
+        PeerNodeDto rawPeer = peerRegistryService.getPeerNode(candidate.getUserId());
+        boolean online = rawPeer != null && rawPeer.online();
+        // Ẩn IP LAN và cổng TCP/UDP khi ứng viên Daily Pick chưa Match hai chiều
+        PeerNodeDto publicPeerNode = rawPeer != null
+                ? new PeerNodeDto(rawPeer.userId(), rawPeer.username(), null, 0, 0, 0, 0, online, rawPeer.lastHeartbeatAt())
+                : null;
 
         int pct = (int) Math.round(Math.max(0.0, Math.min(1.0, pick.getScore())) * 100.0);
 
@@ -496,7 +561,7 @@ public class DailyRecommendationService {
                 sharedVi,
                 allVi,
                 online,
-                peerNode
+                publicPeerNode
         );
     }
 

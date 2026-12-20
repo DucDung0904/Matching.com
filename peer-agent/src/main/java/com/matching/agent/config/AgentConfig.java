@@ -15,7 +15,7 @@ import java.util.Properties;
 public class AgentConfig {
 
     private String agentName = "PeerAgent-NodeA";
-    private String bindIp = "0.0.0.0";
+    private String bindIp = "127.0.0.1";
     private String advertiseIp = detectActiveLanIp();
     private int wsBridgePort = 9001;
     private int tcpChatPort = 9101;

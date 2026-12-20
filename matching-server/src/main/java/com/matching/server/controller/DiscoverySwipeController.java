@@ -79,7 +79,7 @@ public class DiscoverySwipeController {
     public ResponseEntity<Map<String, String>> resetSwipes(Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
         matchingAppService.resetSwipesAndMatchesForDemo(userId);
-        return ResponseEntity.ok(Map.of("message", "Đã reset lịch sử Swipe & Match để demo lại từ đầu!"));
+        return ResponseEntity.ok(Map.of("message", "Đã làm mới các hồ sơ đã bỏ qua để bạn xem lại (giữ nguyên ghép đôi và tin nhắn)."));
     }
 
     @GetMapping("/matches")

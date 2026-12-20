@@ -1,14 +1,19 @@
 package com.matching.server.service;
 
+import com.matching.server.chat.ChatHistoryAndSyncService;
 import com.matching.server.config.MatchingProperties;
 import com.matching.server.dto.ExtendedProfileDtos.*;
 import com.matching.server.entity.*;
+import com.matching.server.event.UserLifecycleEvents.UserBlockedEvent;
 import com.matching.server.repository.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -96,6 +101,11 @@ public class ProfileExtendedService {
     private final QuestionnaireAnswerRepository questionnaireAnswerRepository;
     private final UserBlockRepository userBlockRepository;
     private final UserStatsRepository userStatsRepository;
+    private final DailyPickRepository dailyPickRepository;
+    private final MatchRecordRepository matchRecordRepository;
+    private final ChatHistoryAndSyncService chatHistoryAndSyncService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ApplicationEventPublisher eventPublisher;
     private final MatchingProperties matchingProperties;
 
     public ProfileExtendedService(
@@ -107,6 +117,11 @@ public class ProfileExtendedService {
             QuestionnaireAnswerRepository questionnaireAnswerRepository,
             UserBlockRepository userBlockRepository,
             UserStatsRepository userStatsRepository,
+            DailyPickRepository dailyPickRepository,
+            MatchRecordRepository matchRecordRepository,
+            ChatHistoryAndSyncService chatHistoryAndSyncService,
+            SimpMessagingTemplate messagingTemplate,
+            ApplicationEventPublisher eventPublisher,
             MatchingProperties matchingProperties
     ) {
         this.userRepository = userRepository;
@@ -117,12 +132,17 @@ public class ProfileExtendedService {
         this.questionnaireAnswerRepository = questionnaireAnswerRepository;
         this.userBlockRepository = userBlockRepository;
         this.userStatsRepository = userStatsRepository;
+        this.dailyPickRepository = dailyPickRepository;
+        this.matchRecordRepository = matchRecordRepository;
+        this.chatHistoryAndSyncService = chatHistoryAndSyncService;
+        this.messagingTemplate = messagingTemplate;
+        this.eventPublisher = eventPublisher;
         this.matchingProperties = matchingProperties;
     }
 
     @Transactional(readOnly = true)
     public ProfileCatalogResponse getCatalog() {
-        List<InterestItemDto> interests = interestRepository.findAll().stream()
+        List<InterestItemDto> interests = interestRepository.findByCategoryNotIgnoreCase("CUSTOM").stream()
                 .sorted(Comparator.comparing(Interest::getCategory).thenComparing(Interest::getNameVi))
                 .map(i -> new InterestItemDto(i.getId(), i.getCode(), i.getNameVi(), i.getCategory()))
                 .toList();
@@ -190,10 +210,16 @@ public class ProfileExtendedService {
 
         // 2. Đồng bộ sở thích vào bảng interests & profile_interests
         List<Interest> resolvedInterests = syncUserInterests(userId, req.interestCodes());
-        String csvInterests = resolvedInterests.stream()
-                .map(Interest::getCode)
-                .collect(Collectors.joining(","));
-        profile.setInterests(csvInterests);
+        StringBuilder csvBuilder = new StringBuilder();
+        for (Interest item : resolvedInterests) {
+            String code = item.getCode();
+            if (code == null || code.isBlank()) continue;
+            int nextLen = csvBuilder.isEmpty() ? code.length() : csvBuilder.length() + 1 + code.length();
+            if (nextLen > 300) break;
+            if (!csvBuilder.isEmpty()) csvBuilder.append(',');
+            csvBuilder.append(code);
+        }
+        profile.setInterests(csvBuilder.toString());
         profile.setUpdatedAt(LocalDateTime.now());
         profileRepository.save(profile);
 
@@ -228,6 +254,13 @@ public class ProfileExtendedService {
         // 5. Tính lại điểm hoàn thiện hồ sơ (profile_completion) và lưu vào user_stats
         recalculateAndSaveUserStats(profile);
 
+        // 6. Nếu danh sách Daily Picks hôm nay đều đang PENDING (chưa tương tác), xóa để sinh lại khớp bộ lọc & câu hỏi mới
+        List<DailyPick> todayPicks = dailyPickRepository.findByUserIdAndPickDateOrderByRankOrderAsc(userId, LocalDate.now());
+        if (!todayPicks.isEmpty() && todayPicks.stream().allMatch(dp -> "PENDING".equalsIgnoreCase(dp.getStatus()))) {
+            dailyPickRepository.deleteAll(todayPicks);
+            dailyPickRepository.flush();
+        }
+
         return buildExtendedProfileDto(profile);
     }
 
@@ -236,24 +269,36 @@ public class ProfileExtendedService {
      */
     @Transactional
     public List<Interest> syncUserInterests(Long userId, List<String> rawCodes) {
-        List<String> cleanCodes = (rawCodes == null ? Collections.<String>emptyList() : rawCodes).stream()
+        List<String> cleanTokens = (rawCodes == null ? Collections.<String>emptyList() : rawCodes).stream()
                 .filter(Objects::nonNull)
-                .map(String::trim)
+                .map(s -> s.replace(",", " ").trim())
                 .filter(s -> !s.isEmpty())
-                .map(s -> s.toLowerCase(Locale.ROOT))
+                .map(s -> s.length() > 40 ? s.substring(0, 40).trim() : s)
+                .filter(s -> !s.isEmpty())
                 .distinct()
+                .limit(15)
                 .toList();
 
-        List<Interest> resolved = new ArrayList<>();
-        for (String code : cleanCodes) {
-            Interest interest = interestRepository.findByCodeIgnoreCase(code)
+        List<Interest> canonicalInterests = interestRepository.findByCategoryNotIgnoreCase("CUSTOM");
+        Map<String, Interest> resolvedById = new LinkedHashMap<>();
+
+        for (String rawToken : cleanTokens) {
+            String lower = rawToken.toLowerCase(Locale.ROOT);
+            Interest interest = interestRepository.findByCodeIgnoreCase(lower)
+                    .or(() -> interestRepository.findByNameViIgnoreCase(rawToken))
+                    .or(() -> canonicalInterests.stream()
+                            .filter(ci -> ci.getNameVi() != null
+                                    && (ci.getNameVi().toLowerCase(Locale.ROOT).equals(lower)
+                                    || ci.getNameVi().toLowerCase(Locale.ROOT).startsWith(lower + " ")))
+                            .findFirst())
                     .orElseGet(() -> {
-                        String display = Character.toUpperCase(code.charAt(0)) + code.substring(1);
-                        return interestRepository.save(new Interest(code, display, "CUSTOM"));
+                        String display = Character.toUpperCase(rawToken.charAt(0)) + rawToken.substring(1);
+                        return interestRepository.save(new Interest(lower, display, "CUSTOM"));
                     });
-            resolved.add(interest);
+            resolvedById.put(String.valueOf(interest.getId()), interest);
         }
 
+        List<Interest> resolved = new ArrayList<>(resolvedById.values());
         profileInterestRepository.deleteAllByUserId(userId);
         profileInterestRepository.flush();
 
@@ -510,6 +555,21 @@ public class ProfileExtendedService {
         block.setReason(reason);
         block.setCreatedAt(LocalDateTime.now());
         userBlockRepository.save(block);
+
+        // Nếu hai người đang có MatchRecord và lịch sử chat -> xóa sạch ngay và thông báo 2 bên đóng phòng chat
+        matchRecordRepository.findBetweenUsers(actorId, targetId).ifPresent(matchRecord -> {
+            long u1 = matchRecord.getUser1().getId();
+            long u2 = matchRecord.getUser2().getId();
+            matchRecordRepository.delete(matchRecord);
+            chatHistoryAndSyncService.purgeConversationByPair(u1, u2);
+            messagingTemplate.convertAndSend("/topic/chat-events/" + u1,
+                    Map.of("eventType", "UNMATCHED", "matchId", matchRecord.getId(), "partnerUserId", u2));
+            messagingTemplate.convertAndSend("/topic/chat-events/" + u2,
+                    Map.of("eventType", "UNMATCHED", "matchId", matchRecord.getId(), "partnerUserId", u1));
+        });
+
+        // Phát sự kiện để LiveConnectEngine ngắt ngay phiên PROPOSED/CONNECTED nếu đang mở
+        eventPublisher.publishEvent(new UserBlockedEvent(actorId, targetId, actionType));
         log.info("[Safety] User {} đã thực hiện {} đối với User {}", actorId, actionType, targetId);
     }
 

@@ -3,6 +3,7 @@ package com.matching.server.dto;
 import com.matching.server.entity.Gender;
 import jakarta.validation.constraints.*;
 import java.util.List;
+import java.util.Map;
 
 public record ProfileDto(
     Long userId,
@@ -15,7 +16,8 @@ public record ProfileDto(
     List<String> interests,
     String avatarUrl,
     Integer compatibilityScore,
-    PeerNodeDto peerNode
+    PeerNodeDto peerNode,
+    Map<String, Double> compatibilityBreakdown
 ) {
     public record UpdateProfileRequest(
         @NotBlank(message = "Tên hiển thị không được để trống")
@@ -36,7 +38,10 @@ public record ProfileDto(
         @Size(max = 500, message = "Bio tối đa 500 ký tự")
         String bio,
 
+        @Size(max = 300, message = "Sở thích tối đa 300 ký tự")
         String interests,
+
+        @Size(max = 300, message = "Đường dẫn ảnh đại diện tối đa 300 ký tự")
         String avatarUrl
     ) {}
 }

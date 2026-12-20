@@ -27,6 +27,7 @@ import {
 } from './shared/config/env';
 import {
   ackChatWatermarksApi,
+  listChatConversationsApi,
   pullChatOfflineSyncApi,
 } from './features/chat/chatHistoryApi';
 import { MatchDto } from './shared/api/types';
@@ -50,6 +51,8 @@ export default function App() {
   const setAgentConnected = useP2PStore((s) => s.setAgentConnected);
   const setAgentClient = useP2PStore((s) => s.setAgentClient);
   const upsertPeerPresence = useP2PStore((s) => s.upsertPeerPresence);
+  const hydrateConversationSummaries = useP2PStore((s) => s.hydrateConversationSummaries);
+  const removePartnerChatState = useP2PStore((s) => s.removePartnerChatState);
   const handleIncomingAgentEvent = useP2PStore((s) => s.handleIncomingAgentEvent);
   const handleIncomingServerChatEvent = useP2PStore((s) => s.handleIncomingServerChatEvent);
   const resetP2PState = useP2PStore((s) => s.resetP2PState);
@@ -107,6 +110,10 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     cloudSyncCursorRef.current = 0;
+
+    listChatConversationsApi()
+      .then((summaries) => hydrateConversationSummaries(summaries))
+      .catch(() => {});
 
     const runCloudOfflineCatchUp = async () => {
       // Khi đang ở chế độ Internet/Cloud không có Peer Agent cục bộ, kéo bù các tin nhắn bị lỡ sau khi kết nối/kết nối lại STOMP
@@ -181,7 +188,12 @@ export default function App() {
       onChatEvent: (evt) => {
         const evtType = String(evt.eventType || '');
         if (evtType === 'UNMATCHED') {
+          const pid = Number(evt.partnerUserId || 0);
+          if (pid > 0) {
+            removePartnerChatState(pid);
+          }
           queryClient.invalidateQueries({ queryKey: ['my-matches'] });
+          queryClient.invalidateQueries({ queryKey: ['daily-recommendations'] });
         } else {
           handleIncomingServerChatEvent(evt, user.userId);
         }
@@ -223,6 +235,8 @@ export default function App() {
     setAgentConnected,
     setAgentClient,
     upsertPeerPresence,
+    hydrateConversationSummaries,
+    removePartnerChatState,
     handleIncomingAgentEvent,
     handleIncomingServerChatEvent,
     queryClient,
@@ -588,11 +602,17 @@ export default function App() {
               className="relative w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"
             >
               <span className="material-symbols-outlined text-[20px]">notifications</span>
-              <span
-                className={`absolute top-2 right-2 w-2 h-2 rounded-full ${
-                  agentConnected ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
+              {totalUnreadCount > 0 ? (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-secondary text-on-secondary font-label-sm text-[10px] flex items-center justify-center">
+                  {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+                </span>
+              ) : (
+                <span
+                  className={`absolute top-2 right-2 w-2 h-2 rounded-full ${
+                    stompConnected || agentConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+              )}
             </button>
 
             <button
@@ -663,11 +683,17 @@ export default function App() {
               className="relative w-10 h-10 rounded-full bg-surface-container-low/80 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
             >
               <span className="material-symbols-outlined text-[20px]">notifications</span>
-              <span
-                className={`absolute top-2 right-2 w-2 h-2 rounded-full ${
-                  agentConnected ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
+              {totalUnreadCount > 0 ? (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-secondary text-on-secondary font-label-sm text-[10px] flex items-center justify-center">
+                  {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+                </span>
+              ) : (
+                <span
+                  className={`absolute top-2 right-2 w-2 h-2 rounded-full ${
+                    stompConnected || agentConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+              )}
             </button>
 
             <button

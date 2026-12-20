@@ -80,6 +80,46 @@ function buildSmartIcebreakers(
   };
 }
 
+const SharedMediaThumb: React.FC<{ msg: ChatMessageItem }> = ({ msg }) => {
+  const [url, setUrl] = useState<string | undefined>(msg.fileUrl);
+
+  useEffect(() => {
+    if (msg.fileUrl) {
+      setUrl(msg.fileUrl);
+      return;
+    }
+    if (!msg.mediaRef) return;
+    let active = true;
+    fetchChatMediaBlobUrl(msg.mediaRef)
+      .then((u) => {
+        if (active) setUrl(u);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [msg.fileUrl, msg.mediaRef]);
+
+  if (!url) {
+    return (
+      <div className="rounded-xl h-20 bg-surface-container border border-outline-variant/30 animate-pulse" />
+    );
+  }
+  return (
+    <a
+      href={url}
+      download={msg.fileName || msg.mediaRef || 'shared-image.png'}
+      className="rounded-xl overflow-hidden h-20 bg-surface-container block border border-outline-variant/30 group"
+    >
+      <img
+        src={url}
+        alt={msg.fileName || 'Shared'}
+        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+      />
+    </a>
+  );
+};
+
 const ChatMediaAttachment: React.FC<{ msg: ChatMessageItem; fromMe: boolean }> = ({
   msg,
   fromMe,
@@ -457,7 +497,13 @@ export const MessagesPage: React.FC = () => {
   }, [partnerProfile, sharedInterests]);
 
   const sharedImages = useMemo(
-    () => currentMessages.filter((m) => Boolean(m.isImage && m.fileUrl)),
+    () =>
+      currentMessages.filter((m) =>
+        Boolean(
+          (m.isImage || (m.mediaMime && m.mediaMime.toLowerCase().startsWith('image/'))) &&
+            (m.fileUrl || m.mediaRef)
+        )
+      ),
     [currentMessages]
   );
 
@@ -465,13 +511,19 @@ export const MessagesPage: React.FC = () => {
 
   const reportMutation = useMutation({
     mutationFn: reportUserApi,
-    onSuccess: (res) => {
-      setSafetyFeedback({
-        text: res.message || 'Đã gửi báo cáo vi phạm để hệ thống kiểm duyệt.',
-        isError: false,
-      });
+    onSuccess: () => {
+      if (partnerProfile) {
+        removePartnerChatState(partnerProfile.userId);
+      }
+      queryClient.invalidateQueries({ queryKey: ['my-matches'] });
+      queryClient.invalidateQueries({ queryKey: ['discovery-suggestions'] });
+      queryClient.invalidateQueries({ queryKey: ['daily-recommendations'] });
+      queryClient.invalidateQueries({ queryKey: ['blocked-users'] });
       setSafetyModalMode(null);
       setSafetyReason('');
+      setInspectorOpen(false);
+      setMobileTab('inbox');
+      navigate('/messages');
     },
     onError: (err) => {
       setSafetyFeedback({
@@ -596,6 +648,14 @@ export const MessagesPage: React.FC = () => {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !partnerProfile) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setSafetyFeedback({
+        text: 'Tệp đính kèm vượt quá dung lượng tối đa 10 MB.',
+        isError: true,
+      });
+      e.target.value = '';
+      return;
+    }
     sendFile({
       targetUserId: partnerProfile.userId,
       targetPeer: effectivePartnerPeer,
@@ -640,6 +700,20 @@ export const MessagesPage: React.FC = () => {
     );
   }
 
+  if (matchesQuery.isError) {
+    return (
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <EmptyState
+          icon="cloud_off"
+          title="Không thể tải danh sách hội thoại"
+          description={extractApiErrorMessage(matchesQuery.error)}
+          actionLabel="Thử lại"
+          onAction={() => matchesQuery.refetch()}
+        />
+      </div>
+    );
+  }
+
   if (matches.length === 0) {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -661,9 +735,22 @@ export const MessagesPage: React.FC = () => {
   const renderPartnerInspectorContent = () => {
     if (!partnerProfile) return null;
 
-    const interestScore = compatPercent ? Math.min(99, compatPercent + 2) : 88;
-    const lifestyleScore = compatPercent ? Math.max(75, compatPercent - 3) : 85;
-    const vibeScore = compatPercent || 90;
+    const breakdown = partnerProfile.compatibilityBreakdown;
+    const interestScore =
+      breakdown && breakdown.interests !== undefined
+        ? Math.round(breakdown.interests * 100)
+        : compatPercent;
+    const lifestyleScore =
+      breakdown && breakdown.questionnaire !== undefined
+        ? Math.round(breakdown.questionnaire * 100)
+        : compatPercent;
+    const vibeScore =
+      breakdown &&
+      (breakdown.relationshipGoal !== undefined || breakdown.activity !== undefined)
+        ? Math.round(
+            (((breakdown.relationshipGoal ?? 0.5) + (breakdown.activity ?? 0.5)) / 2) * 100
+          )
+        : compatPercent;
 
     return (
       <div className="flex flex-col gap-4 h-full">
@@ -723,38 +810,44 @@ export const MessagesPage: React.FC = () => {
             <div>
               <div className="flex justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
                 <span>Sở thích & Đam mê</span>
-                <span className="text-on-surface">{interestScore}%</span>
+                <span className="text-on-surface">
+                  {interestScore !== null ? `${interestScore}%` : '—'}
+                </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
                 <div
                   className="h-full rounded-full bg-primary-container"
-                  style={{ width: `${interestScore}%` }}
+                  style={{ width: `${interestScore ?? 0}%` }}
                 />
               </div>
             </div>
 
             <div>
               <div className="flex justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
-                <span>Phong cách sống</span>
-                <span className="text-on-surface">{lifestyleScore}%</span>
+                <span>Lối sống & Tính cách</span>
+                <span className="text-on-surface">
+                  {lifestyleScore !== null ? `${lifestyleScore}%` : '—'}
+                </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
                 <div
                   className="h-full rounded-full bg-secondary-container"
-                  style={{ width: `${lifestyleScore}%` }}
+                  style={{ width: `${lifestyleScore ?? 0}%` }}
                 />
               </div>
             </div>
 
             <div>
               <div className="flex justify-between font-label-sm text-[11px] text-on-surface-variant mb-1">
-                <span>Nhịp độ trò chuyện</span>
-                <span className="text-on-surface">{vibeScore}%</span>
+                <span>Mục tiêu & Nhịp độ</span>
+                <span className="text-on-surface">
+                  {vibeScore !== null ? `${vibeScore}%` : '—'}
+                </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
                 <div
                   className="h-full rounded-full bg-tertiary-container"
-                  style={{ width: `${vibeScore}%` }}
+                  style={{ width: `${vibeScore ?? 0}%` }}
                 />
               </div>
             </div>
@@ -812,18 +905,7 @@ export const MessagesPage: React.FC = () => {
           {sharedImages.length > 0 ? (
             <div className="grid grid-cols-2 gap-2">
               {sharedImages.slice(-4).map((imgMsg) => (
-                <a
-                  key={imgMsg.id}
-                  href={imgMsg.fileUrl}
-                  download={imgMsg.fileName || 'shared-image.png'}
-                  className="rounded-xl overflow-hidden h-20 bg-surface-container block border border-outline-variant/30 group"
-                >
-                  <img
-                    src={imgMsg.fileUrl}
-                    alt={imgMsg.fileName || 'Shared'}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                </a>
+                <SharedMediaThumb key={imgMsg.id} msg={imgMsg} />
               ))}
             </div>
           ) : (
@@ -853,20 +935,27 @@ export const MessagesPage: React.FC = () => {
             </span>
           </div>
           {effectivePartnerPeer ? (
-            <div className="grid grid-cols-2 gap-1.5 font-body-sm text-[11.5px] text-on-surface-variant">
-              <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
-                IP: <b className="text-on-surface">{effectivePartnerPeer.lanIp}</b>
+            effectivePartnerPeer.lanIp === 'cloud-relay' ||
+            effectivePartnerPeer.tcpChatPort === 0 ? (
+              <p className="font-body-sm text-[11.5px] text-on-surface-variant">
+                Đang sử dụng <b>Hybrid Cloud Relay (WebSocket + HTTPS)</b> do đối phương kết nối qua Internet không mở cổng LAN trực tiếp.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-1.5 font-body-sm text-[11.5px] text-on-surface-variant">
+                <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
+                  IP: <b className="text-on-surface">{effectivePartnerPeer.lanIp}</b>
+                </div>
+                <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
+                  TCP Chat: <b className="text-on-surface">{effectivePartnerPeer.tcpChatPort}</b>
+                </div>
+                <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
+                  TCP File: <b className="text-on-surface">{effectivePartnerPeer.tcpFilePort}</b>
+                </div>
+                <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
+                  UDP: <b className="text-on-surface">{effectivePartnerPeer.udpPeerPort}</b>
+                </div>
               </div>
-              <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
-                TCP Chat: <b className="text-on-surface">{effectivePartnerPeer.tcpChatPort}</b>
-              </div>
-              <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
-                TCP File: <b className="text-on-surface">{effectivePartnerPeer.tcpFilePort}</b>
-              </div>
-              <div className="bg-surface-container-lowest px-2.5 py-1.5 rounded-lg truncate">
-                UDP: <b className="text-on-surface">{effectivePartnerPeer.udpPeerPort}</b>
-              </div>
-            </div>
+            )
           ) : (
             <p className="font-body-sm text-[11.5px] text-on-surface-variant">
               Chưa ghi nhận địa chỉ Peer Agent của đối phương. Tin nhắn sẽ tự động chuyển khi họ mở ứng dụng.
@@ -1082,7 +1171,7 @@ export const MessagesPage: React.FC = () => {
       {/* =====================================================================
           MAIN 3-COLUMN WORKSPACE (PC 3 Cols / Mobile Segmented Switch)
           ===================================================================== */}
-      <div className="grid grid-cols-12 gap-5 lg:h-[calc(100vh-176px)] lg:min-h-[650px]">
+      <div className="grid grid-cols-12 gap-5 lg:h-[calc(100vh-176px)] lg:min-h-[560px]">
         {/* ===================================================================
             COLUMN 1: INBOX SIDEBAR + STORY CIRCLES (3 COLS XL / 4 COLS LG)
             =================================================================== */}
@@ -1235,7 +1324,7 @@ export const MessagesPage: React.FC = () => {
                       {isOnline ? (
                         <span className="absolute bottom-0 right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-surface-container-lowest" />
                       ) : scorePct ? (
-                        <span className="absolute -bottom-1 -right-0.5 px-1.5 py-0.2 rounded-full bg-surface-container-highest text-secondary font-label-sm text-[9px]">
+                        <span className="absolute -bottom-1 -right-0.5 px-1.5 py-0.5 rounded-full bg-surface-container-highest text-secondary font-label-sm text-[9px]">
                           {scorePct}%
                         </span>
                       ) : null}
@@ -1358,7 +1447,7 @@ export const MessagesPage: React.FC = () => {
             COLUMN 2: MAIN P2P CHAT WORKSPACE (6 COLS XL / 8 COLS LG)
             =================================================================== */}
         <section
-          className={`col-span-12 lg:col-span-8 xl:col-span-6 flex-col bg-surface-container-lowest rounded-3xl shadow-editorial-card border border-outline-variant/30 overflow-hidden min-h-[72vh] lg:min-h-0 ${
+          className={`col-span-12 lg:col-span-8 xl:col-span-6 flex-col bg-surface-container-lowest rounded-3xl shadow-editorial-card border border-outline-variant/30 overflow-hidden h-[calc(100dvh-148px)] lg:h-auto lg:min-h-0 ${
             mobileTab === 'chat' ? 'flex' : 'hidden lg:flex'
           }`}
         >
@@ -1763,7 +1852,12 @@ export const MessagesPage: React.FC = () => {
                       className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary-container dark:hover:text-secondary hover:bg-surface-container-lowest cursor-pointer transition-colors shrink-0"
                     >
                       <span className="material-symbols-outlined text-[20px]">image</span>
-                      <input type="file" className="hidden" onChange={handleFileChange} />
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif,.pdf,.txt"
+                        className="hidden"
+                        onChange={handleFileChange}
+                      />
                     </label>
 
                     <button
@@ -1787,6 +1881,7 @@ export const MessagesPage: React.FC = () => {
                     <input
                       ref={inputRef}
                       type="text"
+                      maxLength={2000}
                       value={chatInput}
                       onChange={(e) => handleInputChange(e.target.value)}
                       placeholder={`Nhập tin nhắn chân thành tới ${partnerProfile.displayName}...`}

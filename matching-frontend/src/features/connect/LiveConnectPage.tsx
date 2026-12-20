@@ -14,6 +14,10 @@ import {
   getMyExtendedProfileApi,
   updateMyExtendedProfileApi,
 } from '../profile/profileApi';
+import {
+  ensureChatConversationApi,
+  getConversationHistoryKeysetApi,
+} from '../chat/chatHistoryApi';
 import { useP2PStore } from '../chat/p2pStore';
 import { useAuthStore } from '../auth/authStore';
 import {
@@ -69,10 +73,13 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
   const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
 
+  const stompConnected = useP2PStore((s) => s.stompConnected);
   const agentConnected = useP2PStore((s) => s.agentConnected);
   const peerPresenceByUserId = useP2PStore((s) => s.peerPresenceByUserId);
   const messagesByPartner = useP2PStore((s) => s.messagesByPartner);
   const typingByPartner = useP2PStore((s) => s.typingByPartner);
+  const setActiveChatPartnerId = useP2PStore((s) => s.setActiveChatPartnerId);
+  const mergeServerHistoryPage = useP2PStore((s) => s.mergeServerHistoryPage);
   const sendTextMessage = useP2PStore((s) => s.sendTextMessage);
   const sendTypingSignal = useP2PStore((s) => s.sendTypingSignal);
   const sendHeartGreeting = useP2PStore((s) => s.sendHeartGreeting);
@@ -263,6 +270,23 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
 
   const currentMessages = partner ? messagesByPartner[partner.userId] || [] : [];
 
+  useEffect(() => {
+    if (userState === 'CONNECTED' && partner?.userId) {
+      const partnerId = partner.userId;
+      setActiveChatPartnerId(partnerId);
+      if ((messagesByPartner[partnerId] || []).length === 0 && user?.userId) {
+        ensureChatConversationApi(partnerId)
+          .then((conv) => getConversationHistoryKeysetApi(conv.conversationId, undefined, 50))
+          .then((page) => mergeServerHistoryPage(partnerId, page, user.userId))
+          .catch(() => {});
+      }
+      return () => {
+        setActiveChatPartnerId(null);
+      };
+    }
+    return undefined;
+  }, [userState, partner?.userId, user?.userId, setActiveChatPartnerId, mergeServerHistoryPage]);
+
   // Cơ chế Blind Match chuẩn Stitch (mỗi 5 tin nhắn tăng 25% độ nét ảnh đại diện)
   const blindRevealPercent = useMemo(() => {
     if (!blindModeEnabled) return 100;
@@ -413,6 +437,7 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
                 <div className="mt-1 flex items-center gap-2 flex-wrap">
                   <ConnectionStatusChip
                     agentConnected={agentConnected}
+                    stompConnected={stompConnected}
                     partnerOnline={Boolean(effectivePartnerPeer?.online ?? true)}
                     compact
                   />
@@ -603,11 +628,13 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
                       }`}
                     >
                       <span>{msg.time}</span>
-                      {msg.fromMe && msg.deliveryState === 'DELIVERED_P2P' && (
-                        <span className="material-symbols-outlined text-[13px] text-primary-container dark:text-secondary">
-                          done_all
-                        </span>
-                      )}
+                      {msg.fromMe &&
+                        (msg.deliveryState === 'DELIVERED_P2P' ||
+                          msg.deliveryState === 'DELIVERED_CLOUD') && (
+                          <span className="material-symbols-outlined text-[13px] text-primary-container dark:text-secondary">
+                            done_all
+                          </span>
+                        )}
                     </div>
                   </div>
                 </div>
@@ -787,7 +814,7 @@ export const LiveConnectPage: React.FC<LiveConnectPageProps> = ({ onNewMatch }) 
                    ============================================================= */
                 <>
                   {/* Concentric Radar Visual Waves (Stitch 06 & 10_MOBILE) */}
-                  <div className="relative w-72 h-72 sm:w-88 sm:h-88 flex items-center justify-center my-2">
+                  <div className="relative w-72 h-72 sm:w-[352px] sm:h-[352px] flex items-center justify-center my-2">
                     <div className="absolute inset-0 rounded-full bg-surface-container-low/75 border border-outline-variant/35" />
                     <div
                       className={`absolute w-full h-full rounded-full bg-primary-container/15 ${

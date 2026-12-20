@@ -4,10 +4,20 @@ import com.matching.server.chat.ChatExceptions.ChatForbiddenException;
 import com.matching.server.chat.ChatHistoryAndSyncService;
 import com.matching.server.dto.*;
 import com.matching.server.entity.*;
+import com.matching.server.event.SimulationInteractionEvents.UserSwipedEvent;
+import com.matching.server.event.UserLifecycleEvents.UserAccountDeletedEvent;
+import com.matching.server.matching.filter.HardFilterService;
+import com.matching.server.matching.model.CompatibilityScoreResult;
+import com.matching.server.matching.model.ScoringContext;
+import com.matching.server.matching.model.UserMatchingSnapshot;
+import com.matching.server.matching.scoring.ScoringService;
+import com.matching.server.matching.service.MatchingSnapshotLoader;
+import com.matching.server.matching.service.MatchingSnapshotLoader.LoadedPopulationBundle;
 import com.matching.server.repository.*;
 import com.matching.server.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,41 +36,53 @@ public class MatchingAppService {
     private final ProfileRepository profileRepository;
     private final SwipeRepository swipeRepository;
     private final MatchRecordRepository matchRecordRepository;
-    private final DailyPickRepository dailyPickRepository;
+    private final PreferenceRepository preferenceRepository;
     private final UserBlockRepository userBlockRepository;
     private final PeerRegistryService peerRegistryService;
     private final ProfileExtendedService profileExtendedService;
+    private final MatchingSnapshotLoader matchingSnapshotLoader;
+    private final HardFilterService hardFilterService;
+    private final ScoringService scoringService;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatHistoryAndSyncService chatHistoryAndSyncService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public MatchingAppService(
             UserRepository userRepository,
             ProfileRepository profileRepository,
             SwipeRepository swipeRepository,
             MatchRecordRepository matchRecordRepository,
-            DailyPickRepository dailyPickRepository,
+            PreferenceRepository preferenceRepository,
             UserBlockRepository userBlockRepository,
             PeerRegistryService peerRegistryService,
             ProfileExtendedService profileExtendedService,
+            MatchingSnapshotLoader matchingSnapshotLoader,
+            HardFilterService hardFilterService,
+            ScoringService scoringService,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             SimpMessagingTemplate messagingTemplate,
-            ChatHistoryAndSyncService chatHistoryAndSyncService
+            ChatHistoryAndSyncService chatHistoryAndSyncService,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.swipeRepository = swipeRepository;
         this.matchRecordRepository = matchRecordRepository;
-        this.dailyPickRepository = dailyPickRepository;
+        this.preferenceRepository = preferenceRepository;
         this.userBlockRepository = userBlockRepository;
         this.peerRegistryService = peerRegistryService;
         this.profileExtendedService = profileExtendedService;
+        this.matchingSnapshotLoader = matchingSnapshotLoader;
+        this.hardFilterService = hardFilterService;
+        this.scoringService = scoringService;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.messagingTemplate = messagingTemplate;
         this.chatHistoryAndSyncService = chatHistoryAndSyncService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -85,15 +107,21 @@ public class MatchingAppService {
         profile.setAge(req.age());
         profile.setGender(req.gender() != null ? req.gender() : Gender.OTHER);
         profile.setInterestedIn(req.interestedIn() != null ? req.interestedIn() : Gender.ALL);
-        profile.setBio(req.bio() != null ? req.bio() : "Xin chào! Mình đang tham gia mạng hẹn hò P2P Hybrid.");
-        profile.setInterests(req.interests() != null && !req.interests().isBlank()
-                ? req.interests()
-                : "Music,Travel,Coding,Coffee");
+        profile.setBio(req.bio() != null && !req.bio().isBlank() ? req.bio().trim() : "");
+        profile.setInterests(req.interests() != null && !req.interests().isBlank() ? req.interests().trim() : "");
         profile.setAvatarUrl(req.avatarUrl() != null && !req.avatarUrl().isBlank()
-                ? req.avatarUrl()
+                ? req.avatarUrl().trim()
                 : "https://api.dicebear.com/7.x/adventurer/svg?seed=" + user.getUsername());
         profile = profileRepository.save(profile);
         profileExtendedService.ensureUserExtendedRecordsInitialized(profile);
+
+        // Đồng bộ lại chuỗi mã code chuẩn (sau khi syncUserInterests map tiếng Việt -> code)
+        List<String> normalizedCodes = profileExtendedService.getMyExtendedProfile(user.getId()).interestCodes();
+        String joinedCodes = String.join(",", normalizedCodes);
+        if (!Objects.equals(profile.getInterests(), joinedCodes)) {
+            profile.setInterests(joinedCodes.length() > 300 ? joinedCodes.substring(0, 300) : joinedCodes);
+            profile = profileRepository.save(profile);
+        }
 
         String token = jwtService.generateToken(user.getId(), user.getUsername());
         return new AuthDtos.AuthResponse(
@@ -101,7 +129,7 @@ public class MatchingAppService {
                 user.getId(),
                 user.getUsername(),
                 user.getEmail(),
-                toProfileDto(profile, null)
+                toProfileDto(profile, true)
         );
     }
 
@@ -114,7 +142,7 @@ public class MatchingAppService {
             throw new IllegalArgumentException("Sai tên đăng nhập hoặc mật khẩu");
         }
 
-        Profile profile = profileRepository.findByUserId(user.getId())
+        Profile profile = profileRepository.findByUserIdWithUser(user.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hồ sơ người dùng"));
 
         String token = jwtService.generateToken(user.getId(), user.getUsername());
@@ -123,43 +151,52 @@ public class MatchingAppService {
                 user.getId(),
                 user.getUsername(),
                 user.getEmail(),
-                toProfileDto(profile, null)
+                toProfileDto(profile, true)
         );
     }
 
     @Transactional(readOnly = true)
     public ProfileDto getMyProfile(Long userId) {
-        Profile profile = profileRepository.findByUserId(userId)
+        Profile profile = profileRepository.findByUserIdWithUser(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hồ sơ cho userId=" + userId));
-        return toProfileDto(profile, null);
+        return toProfileDto(profile, true);
     }
 
     @Transactional
     public ProfileDto updateMyProfile(Long userId, ProfileDto.UpdateProfileRequest req) {
-        Profile profile = profileRepository.findByUserId(userId)
+        Profile profile = profileRepository.findByUserIdWithUser(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hồ sơ cho userId=" + userId));
 
         profile.setDisplayName(req.displayName().trim());
         profile.setAge(req.age());
         profile.setGender(req.gender());
         profile.setInterestedIn(req.interestedIn());
-        profile.setBio(req.bio());
-        profile.setInterests(req.interests());
+        profile.setBio(req.bio() != null ? req.bio().trim() : "");
+        profile.setInterests(req.interests() != null ? req.interests().trim() : "");
         if (req.avatarUrl() != null && !req.avatarUrl().isBlank()) {
             profile.setAvatarUrl(req.avatarUrl().trim());
         }
         profile.setUpdatedAt(LocalDateTime.now());
+        List<Interest> resolved = profileExtendedService.syncUserInterests(userId, parseInterests(profile.getInterests()));
+        String csvCodes = resolved.stream().map(Interest::getCode).collect(Collectors.joining(","));
+        profile.setInterests(csvCodes.length() > 300 ? csvCodes.substring(0, 300) : csvCodes);
         profile = profileRepository.save(profile);
-        profileExtendedService.syncUserInterests(userId, parseInterests(profile.getInterests()));
+
+        preferenceRepository.findById(userId).ifPresent(pref -> {
+            pref.setPreferredGender(req.interestedIn());
+            pref.setUpdatedAt(LocalDateTime.now());
+            preferenceRepository.save(pref);
+        });
+
         profileExtendedService.recalculateAndSaveUserStats(profile);
-        return toProfileDto(profile, null);
+        return toProfileDto(profile, true);
     }
 
     /**
-     * Thuật toán gợi ý hồ sơ (Discovery Suggestions):
-     * - Loại bỏ chính mình và những người đã Swipe (Like/Skip)
-     * - Lọc theo độ tuổi (minAge, maxAge), giới tính (gender), từ khóa sở thích (interest)
-     * - Tính điểm tương hợp (Compatibility Score 0-100%) dựa trên sở thích chung và độ tuổi
+     * Thuật toán gợi ý hồ sơ hợp nhất (Unified Discovery Engine V2):
+     * - Lọc cứng hai chiều qua HardFilter (loại chặn 2 chiều, đã Match, đã Swipe, kiểm tra đối phương có chấp nhận mình không).
+     * - Khớp từ khóa sở thích trên cả mã chuẩn (coding) lẫn tên tiếng Việt (Lập trình).
+     * - Chấm điểm bằng ScoringService V2 (7 đặc trưng + trung bình điều hòa S(A,B)) và ẩn IP LAN trước khi Match.
      */
     @Transactional(readOnly = true)
     public List<ProfileDto> getSuggestions(
@@ -169,51 +206,79 @@ public class MatchingAppService {
             Gender genderFilter,
             String interestFilter
     ) {
-        Profile myProfile = profileRepository.findByUserId(currentUserId)
-                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hồ sơ của bạn"));
+        LoadedPopulationBundle bundle = matchingSnapshotLoader.loadPopulationBundle(Set.of(), Map.of());
+        UserMatchingSnapshot viewerSnap = bundle.snapshotsByUserId().get(currentUserId);
+        if (viewerSnap == null) {
+            throw new IllegalArgumentException("Không tìm thấy hồ sơ của bạn");
+        }
 
         Set<Long> swipedIds = new HashSet<>(swipeRepository.findSwipedTargetIdsBySwiperId(currentUserId));
         Set<Long> blockedIds = userBlockRepository.findBlockedPartnerIdsBidirectional(currentUserId);
-        List<Profile> candidates = profileRepository.findAllCandidatesExcept(currentUserId);
 
-        int effectiveMinAge = minAge != null ? minAge : 18;
-        int effectiveMaxAge = maxAge != null ? maxAge : 99;
-        Gender effectiveGender = genderFilter != null ? genderFilter : myProfile.getInterestedIn();
-        String normInterest = interestFilter != null ? interestFilter.trim().toLowerCase() : "";
+        int effectiveMinAge = minAge != null ? minAge : viewerSnap.getMinAge();
+        int effectiveMaxAge = maxAge != null ? maxAge : viewerSnap.getMaxAge();
+        Gender effectiveGender = genderFilter != null ? genderFilter : viewerSnap.getPreferredGender();
+        String normInterest = interestFilter != null ? interestFilter.trim().toLowerCase(Locale.ROOT) : "";
 
-        return candidates.stream()
-                .filter(p -> !blockedIds.contains(p.getUser().getId()))
-                .filter(p -> !swipedIds.contains(p.getUser().getId()))
-                .filter(p -> p.getAge() >= effectiveMinAge && p.getAge() <= effectiveMaxAge)
-                .filter(p -> effectiveGender == null || effectiveGender == Gender.ALL || p.getGender() == effectiveGender)
-                .filter(p -> normInterest.isEmpty()
-                        || (p.getInterests() != null && p.getInterests().toLowerCase().contains(normInterest)))
-                .map(p -> toProfileDto(p, myProfile))
-                .sorted(Comparator.comparing(
-                        (ProfileDto dto) -> dto.compatibilityScore() != null ? dto.compatibilityScore() : 0
-                ).reversed())
-                .collect(Collectors.toList());
+        record ScoredCandidate(ProfileDto dto, double scoreS) {}
+        List<ScoredCandidate> scored = new ArrayList<>();
+
+        for (UserMatchingSnapshot candSnap : bundle.snapshotsByUserId().values()) {
+            Long cid = candSnap.getUserId();
+            if (Objects.equals(cid, currentUserId)) continue;
+            if (blockedIds.contains(cid)) continue;
+            if (swipedIds.contains(cid)) continue;
+            if (bundle.hardFilterContext().isAlreadyMatched(currentUserId, cid)) continue;
+
+            // Lọc chiều người xem theo bộ lọc hiện hành
+            if (candSnap.getAge() < effectiveMinAge || candSnap.getAge() > effectiveMaxAge) continue;
+            if (effectiveGender != null && effectiveGender != Gender.ALL && candSnap.getGender() != effectiveGender) continue;
+
+            // Lọc cứng chiều đối phương: ứng viên phải chấp nhận giới tính và độ tuổi của người xem
+            if (!hardFilterService.acceptsDemographicsOneWay(candSnap, viewerSnap)) continue;
+
+            // Tìm kiếm sở thích trên cả mã code và tên tiếng Việt
+            if (!normInterest.isEmpty() && !matchesInterestQuery(candSnap, normInterest)) continue;
+
+            CompatibilityScoreResult scoreRes = scoringService.scorePair(viewerSnap, candSnap, bundle.scoringContext());
+            scored.add(new ScoredCandidate(
+                    toProfileDtoFromSnapshot(candSnap, scoreRes, false),
+                    scoreRes.scoreS()
+            ));
+        }
+
+        scored.sort(Comparator.comparingDouble(ScoredCandidate::scoreS).reversed()
+                .thenComparing(sc -> sc.dto().userId()));
+        return scored.stream().map(ScoredCandidate::dto).collect(Collectors.toList());
     }
 
     /**
-     * Xử lý Swipe (Like / Skip):
-     * - Lưu bản ghi Swipe vào MySQL
-     * - Nếu liked == true, kiểm tra đối phương đã Like mình chưa
-     * - Nếu Like 2 chiều -> Tạo bản ghi MatchRecord, đẩy sự kiện STOMP WebSocket real-time
-     *   tới cả 2 người dùng (/topic/matches/{userId}) kèm thông tin IP:Port P2P của đối phương!
+     * Xử lý Swipe (Like / Skip) với khóa hàng cặp user chuẩn hóa (minId < maxId) FOR UPDATE
+     * để loại bỏ triệt để race condition MVCC Write Skew khi hai người cùng quẹt Like nhau.
      */
     @Transactional
     public SwipeDtos.SwipeResponse swipe(Long swiperId, SwipeDtos.SwipeRequest req) {
         if (Objects.equals(swiperId, req.targetUserId())) {
             throw new IllegalArgumentException("Không thể tự Swipe chính mình");
         }
+
+        // Khóa cặp user theo thứ tự chuẩn hóa (minId < maxId) TRƯỚC mọi truy vấn SELECT khác
+        // để thiết lập serialization & tránh MVCC snapshot cũ trong InnoDB REPEATABLE READ.
+        long minId = Math.min(swiperId, req.targetUserId());
+        long maxId = Math.max(swiperId, req.targetUserId());
+        List<User> lockedPair = userRepository.findAndLockPairOrdered(minId, maxId);
+
         if (userBlockRepository.findBlockedPartnerIdsBidirectional(swiperId).contains(req.targetUserId())) {
             throw new IllegalArgumentException("Không thể tương tác với người dùng đã bị chặn hoặc báo cáo");
         }
 
-        User swiper = userRepository.findById(swiperId)
+        User swiper = lockedPair.stream()
+                .filter(u -> Objects.equals(u.getId(), swiperId))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy userId=" + swiperId));
-        User target = userRepository.findById(req.targetUserId())
+        User target = lockedPair.stream()
+                .filter(u -> Objects.equals(u.getId(), req.targetUserId()))
+                .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy targetUserId=" + req.targetUserId()));
 
         Swipe swipe = swipeRepository.findBySwiperIdAndTargetId(swiperId, req.targetUserId())
@@ -221,43 +286,62 @@ public class MatchingAppService {
         swipe.setLiked(req.liked());
         swipe.setCreatedAt(LocalDateTime.now());
         swipeRepository.save(swipe);
+        swipeRepository.flush();
 
         if (!req.liked()) {
+            eventPublisher.publishEvent(new UserSwipedEvent(swiperId, req.targetUserId(), false, false));
             return new SwipeDtos.SwipeResponse(req.targetUserId(), false, false, null);
         }
 
-        // Kiểm tra đối phương (target) đã Like mình (swiper) trước đó chưa
         Optional<Swipe> reverseSwipe = swipeRepository.findBySwiperIdAndTargetId(req.targetUserId(), swiperId);
         if (reverseSwipe.isPresent() && reverseSwipe.get().isLiked()) {
             MatchRecord matchRecord = matchRecordRepository.findBetweenUsers(swiperId, req.targetUserId())
-                    .orElseGet(() -> matchRecordRepository.save(new MatchRecord(swiper, target)));
+                    .orElseGet(() -> matchRecordRepository.saveAndFlush(new MatchRecord(swiper, target)));
 
-            Profile swiperProfile = profileRepository.findByUserId(swiperId).orElseThrow();
-            Profile targetProfile = profileRepository.findByUserId(req.targetUserId()).orElseThrow();
+            Map<Long, UserMatchingSnapshot> snaps = matchingSnapshotLoader.loadSnapshotsForUsers(List.of(swiperId, target.getId()));
+            ScoringContext scoringCtx = new ScoringContext(
+                    ScoringContext.computeIdfMap(snaps.values()), Collections.emptyMap(), LocalDateTime.now());
+            UserMatchingSnapshot swiperSnap = snaps.get(swiperId);
+            UserMatchingSnapshot targetSnap = snaps.get(target.getId());
+
+            CompatibilityScoreResult scoreForSwiper = (swiperSnap != null && targetSnap != null)
+                    ? scoringService.scorePair(swiperSnap, targetSnap, scoringCtx)
+                    : null;
+            CompatibilityScoreResult scoreForTarget = (swiperSnap != null && targetSnap != null)
+                    ? scoringService.scorePair(targetSnap, swiperSnap, scoringCtx)
+                    : null;
+
+            ProfileDto targetProfileDto = targetSnap != null
+                    ? toProfileDtoFromSnapshot(targetSnap, scoreForSwiper, true)
+                    : toProfileDto(profileRepository.findByUserIdWithUser(target.getId()).orElseThrow(), true);
+            ProfileDto swiperProfileDto = swiperSnap != null
+                    ? toProfileDtoFromSnapshot(swiperSnap, scoreForTarget, true)
+                    : toProfileDto(profileRepository.findByUserIdWithUser(swiperId).orElseThrow(), true);
 
             MatchDto matchForSwiper = new MatchDto(
                     matchRecord.getId(),
                     matchRecord.getMatchedAt(),
-                    toProfileDto(targetProfile, swiperProfile),
+                    targetProfileDto,
                     peerRegistryService.getPeerNode(target.getId())
             );
 
             MatchDto matchForTarget = new MatchDto(
                     matchRecord.getId(),
                     matchRecord.getMatchedAt(),
-                    toProfileDto(swiperProfile, targetProfile),
-                    peerRegistryService.getPeerNode(swiper.getId())
+                    swiperProfileDto,
+                    peerRegistryService.getPeerNode(swiperId)
             );
 
-            // Bắn sự kiện Match real-time qua STOMP WebSocket (trên TCP 8080) tới cả 2 máy
             log.info("[MATCH-EVENT] Match hai chiều thành công giữa User {} ({}) và User {} ({})!",
                     swiper.getId(), swiper.getUsername(), target.getId(), target.getUsername());
             messagingTemplate.convertAndSend("/topic/matches/" + swiper.getId(), matchForSwiper);
             messagingTemplate.convertAndSend("/topic/matches/" + target.getId(), matchForTarget);
+            eventPublisher.publishEvent(new UserSwipedEvent(swiperId, req.targetUserId(), true, true));
 
             return new SwipeDtos.SwipeResponse(req.targetUserId(), true, true, matchForSwiper);
         }
 
+        eventPublisher.publishEvent(new UserSwipedEvent(swiperId, req.targetUserId(), true, false));
         return new SwipeDtos.SwipeResponse(req.targetUserId(), true, false, null);
     }
 
@@ -269,7 +353,7 @@ public class MatchingAppService {
             return Collections.emptyList();
         }
 
-        Set<Long> profileUserIds = new HashSet<>();
+        Set<Long> profileUserIds = new LinkedHashSet<>();
         profileUserIds.add(currentUserId);
         for (MatchRecord r : records) {
             User partner = Objects.equals(r.getUser1().getId(), currentUserId) ? r.getUser2() : r.getUser1();
@@ -278,20 +362,25 @@ public class MatchingAppService {
             }
         }
 
-        Map<Long, Profile> profileByUserId = profileRepository.findAllByUserIdIn(profileUserIds).stream()
-                .collect(Collectors.toMap(p -> p.getUser().getId(), p -> p, (a, b) -> a));
-        Profile myProfile = profileByUserId.get(currentUserId);
+        Map<Long, UserMatchingSnapshot> snaps = matchingSnapshotLoader.loadSnapshotsForUsers(profileUserIds);
+        ScoringContext scoringCtx = new ScoringContext(
+                ScoringContext.computeIdfMap(snaps.values()), Collections.emptyMap(), LocalDateTime.now());
+        UserMatchingSnapshot mySnap = snaps.get(currentUserId);
 
         List<MatchDto> result = new ArrayList<>();
         for (MatchRecord r : records) {
             User partner = Objects.equals(r.getUser1().getId(), currentUserId) ? r.getUser2() : r.getUser1();
             if (blockedIds.contains(partner.getId())) continue;
-            Profile partnerProfile = profileByUserId.get(partner.getId());
-            if (partnerProfile != null) {
+
+            UserMatchingSnapshot partnerSnap = snaps.get(partner.getId());
+            if (partnerSnap != null) {
+                CompatibilityScoreResult scoreRes = mySnap != null
+                        ? scoringService.scorePair(mySnap, partnerSnap, scoringCtx)
+                        : null;
                 result.add(new MatchDto(
                         r.getId(),
                         r.getMatchedAt(),
-                        toProfileDto(partnerProfile, myProfile),
+                        toProfileDtoFromSnapshot(partnerSnap, scoreRes, true),
                         peerRegistryService.getPeerNode(partner.getId())
                 ));
             }
@@ -300,7 +389,7 @@ public class MatchingAppService {
     }
 
     /**
-     * Hủy ghép đôi (Unmatch): xóa bản ghi match và XÓA NGAY toàn bộ hội thoại, tin nhắn, tệp media liên quan.
+     * Hủy ghép đôi (Unmatch): xóa Match, xóa Swipe 2 chiều cũ và XÓA NGAY toàn bộ hội thoại, tin nhắn, media.
      */
     @Transactional
     public void unmatch(Long currentUserId, Long matchId) {
@@ -313,52 +402,43 @@ public class MatchingAppService {
         }
 
         matchRecordRepository.delete(record);
+        swipeRepository.deleteSwipesBetweenUsers(u1, u2);
         chatHistoryAndSyncService.purgeConversationByPair(u1, u2);
         log.info("[UNMATCH] User {} đã hủy ghép đôi matchId={} với partner={}", currentUserId, matchId,
                 Objects.equals(currentUserId, u1) ? u2 : u1);
 
-        Map<String, Object> evt = Map.of("eventType", "UNMATCHED", "matchId", matchId);
-        messagingTemplate.convertAndSend("/topic/chat-events/" + u1, evt);
-        messagingTemplate.convertAndSend("/topic/chat-events/" + u2, evt);
+        messagingTemplate.convertAndSend("/topic/chat-events/" + u1,
+                Map.of("eventType", "UNMATCHED", "matchId", matchId, "partnerUserId", u2));
+        messagingTemplate.convertAndSend("/topic/chat-events/" + u2,
+                Map.of("eventType", "UNMATCHED", "matchId", matchId, "partnerUserId", u1));
     }
 
     /**
-     * Xóa tài khoản: dọn sạch toàn bộ lịch sử trò chuyện & tệp media vật lý trước khi xóa bản ghi user (CASCADE).
+     * Xóa tài khoản: ngắt phiên LiveConnect, đánh dấu offline, dọn lịch sử chat & media trước khi xóa User.
      */
     @Transactional
     public void deleteAccount(Long currentUserId) {
         User user = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tài khoản"));
+        peerRegistryService.markPeerOffline(currentUserId);
+        eventPublisher.publishEvent(new UserAccountDeletedEvent(currentUserId));
         chatHistoryAndSyncService.purgeAllChatsForUser(currentUserId);
         userRepository.delete(user);
         log.info("[ACCOUNT-DELETE] Đã xóa tài khoản userId={} cùng toàn bộ dữ liệu chat/media", currentUserId);
     }
 
     /**
-     * Cho phép reset lượt Swipe của user hiện tại khi muốn demo quẹt lại từ đầu trước Giảng viên.
+     * Chỉ xóa các lượt Bỏ qua (SKIP) của chính user hiện tại để xem lại,
+     * TUYỆT ĐỐI giữ nguyên MatchRecord, hội thoại, tin nhắn, tệp media và daily_picks.
      */
     @Transactional
     public void resetSwipesAndMatchesForDemo(Long currentUserId) {
-        List<MatchRecord> matches = matchRecordRepository.findAllByUserId(currentUserId);
-        for (MatchRecord m : matches) {
-            chatHistoryAndSyncService.purgeConversationByPair(m.getUser1().getId(), m.getUser2().getId());
-        }
-        matchRecordRepository.deleteAll(matches);
-        List<Swipe> allSwipes = swipeRepository.findAll().stream()
-                .filter(s -> Objects.equals(s.getSwiper().getId(), currentUserId)
-                          || Objects.equals(s.getTarget().getId(), currentUserId))
-                .toList();
-        swipeRepository.deleteAll(allSwipes);
-        List<DailyPick> myPicks = dailyPickRepository.findAll().stream()
-                .filter(dp -> Objects.equals(dp.getUserId(), currentUserId))
-                .toList();
-        dailyPickRepository.deleteAll(myPicks);
+        swipeRepository.deleteSkippedSwipesBySwiperId(currentUserId);
     }
 
-    public ProfileDto toProfileDto(Profile profile, Profile viewerProfile) {
+    public ProfileDto toProfileDto(Profile profile, boolean includePrivatePeerEndpoint) {
         List<String> interestList = parseInterests(profile.getInterests());
-        PeerNodeDto peerNode = peerRegistryService.getPeerNode(profile.getUser().getId());
-        Integer score = viewerProfile != null ? calculateCompatibility(viewerProfile, profile, peerNode) : 100;
+        PeerNodeDto peerNode = exposePeerNode(peerRegistryService.getPeerNode(profile.getUser().getId()), includePrivatePeerEndpoint);
 
         return new ProfileDto(
                 profile.getUser().getId(),
@@ -370,9 +450,68 @@ public class MatchingAppService {
                 profile.getBio(),
                 interestList,
                 profile.getAvatarUrl(),
-                score,
-                peerNode
+                100,
+                peerNode,
+                null
         );
+    }
+
+    private ProfileDto toProfileDtoFromSnapshot(
+            UserMatchingSnapshot snap,
+            CompatibilityScoreResult scoreRes,
+            boolean includePrivatePeerEndpoint
+    ) {
+        PeerNodeDto peerNode = exposePeerNode(peerRegistryService.getPeerNode(snap.getUserId()), includePrivatePeerEndpoint);
+        Integer score = scoreRes != null
+                ? Math.max(1, Math.min(99, (int) Math.round(scoreRes.scoreS() * 100.0)))
+                : 50;
+        Map<String, Double> breakdown = scoreRes != null ? scoreRes.featuresAToB() : null;
+
+        return new ProfileDto(
+                snap.getUserId(),
+                snap.getUsername(),
+                snap.getDisplayName(),
+                snap.getAge(),
+                snap.getGender(),
+                snap.getPreferredGender(),
+                snap.getBio(),
+                new ArrayList<>(snap.getInterestCodes()),
+                snap.getAvatarUrl(),
+                score,
+                peerNode,
+                breakdown
+        );
+    }
+
+    private PeerNodeDto exposePeerNode(PeerNodeDto raw, boolean includePrivateEndpoint) {
+        if (raw == null || includePrivateEndpoint) {
+            return raw;
+        }
+        return new PeerNodeDto(
+                raw.userId(),
+                raw.username(),
+                null,
+                0,
+                0,
+                0,
+                0,
+                raw.online(),
+                raw.lastHeartbeatAt()
+        );
+    }
+
+    private boolean matchesInterestQuery(UserMatchingSnapshot snap, String normQuery) {
+        for (String code : snap.getInterestCodes()) {
+            if (code != null && code.toLowerCase(Locale.ROOT).contains(normQuery)) {
+                return true;
+            }
+        }
+        for (String vi : snap.getInterestNamesViByCode().values()) {
+            if (vi != null && vi.toLowerCase(Locale.ROOT).contains(normQuery)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<String> parseInterests(String raw) {
@@ -381,45 +520,5 @@ public class MatchingAppService {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .collect(Collectors.toList());
-    }
-
-    /**
-     * Thuật toán chấm điểm tương hợp đa chiều (Multi-factor Compatibility Scoring):
-     * 1. Tương đồng sở thích theo hệ số Sorensen-Dice (2 * |A ∩ B| / (|A| + |B|)) -> tối đa 55 điểm.
-     * 2. Tương thích độ tuổi (Age Proximity Decay) -> tối đa 25 điểm.
-     * 3. Tương thích xu hướng giới tính 2 chiều (Reciprocal Preference) -> tối đa 10 điểm.
-     * 4. Trọng số hiện diện P2P LAN (Live P2P Peer Online Boost) -> +10 điểm nếu Peer Agent đang ONLINE.
-     */
-    private int calculateCompatibility(Profile viewer, Profile candidate, PeerNodeDto candidatePeer) {
-        Set<String> setA = parseInterests(viewer.getInterests()).stream()
-                .map(String::toLowerCase).collect(Collectors.toSet());
-        Set<String> setB = parseInterests(candidate.getInterests()).stream()
-                .map(String::toLowerCase).collect(Collectors.toSet());
-
-        int shared = 0;
-        for (String item : setA) {
-            if (setB.contains(item)) shared++;
-        }
-
-        // 1. Điểm sở thích (Sorensen-Dice similarity, tối đa 55 điểm)
-        double dice = (setA.isEmpty() || setB.isEmpty())
-                ? 0.5
-                : (2.0 * shared) / (setA.size() + setB.size());
-        int interestScore = (int) Math.round(Math.min(55.0, dice * 55.0));
-
-        // 2. Điểm khoảng cách tuổi (Tối đa 25 điểm, giảm mượt theo chênh lệch tuổi)
-        int ageDiff = Math.abs(viewer.getAge() - candidate.getAge());
-        int ageScore = Math.max(5, 25 - ageDiff * 3);
-
-        // 3. Điểm tương thích giới tính 2 chiều (Tối đa 10 điểm)
-        boolean viewerMatchesCandidate = candidate.getInterestedIn() == null
-                || candidate.getInterestedIn() == Gender.ALL
-                || candidate.getInterestedIn() == viewer.getGender();
-        int reciprocalGenderScore = viewerMatchesCandidate ? 10 : 2;
-
-        // 4. Điểm thưởng hiện diện P2P LAN (Tối đa 10 điểm nếu Peer Agent đang ONLINE)
-        int p2pOnlineBoost = (candidatePeer != null && candidatePeer.online()) ? 10 : 3;
-
-        return Math.min(99, Math.max(15, interestScore + ageScore + reciprocalGenderScore + p2pOnlineBoost));
     }
 }

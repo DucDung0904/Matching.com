@@ -133,12 +133,16 @@ public class UdpDiscoveryPresenceManager {
             String json = SimpleJson.toJson(body);
             String url = config.getEffectiveServerBaseUrl() + "/api/peers/register";
 
-            HttpRequest req = HttpRequest.newBuilder()
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .header("Content-Type", "application/json")
                     .timeout(Duration.ofSeconds(2))
-                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-                    .build();
+                    .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
+            String jwt = config.getCurrentJwtToken();
+            if (jwt != null && !jwt.isBlank()) {
+                reqBuilder.header("Authorization", "Bearer " + jwt);
+            }
+            HttpRequest req = reqBuilder.build();
 
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() == 200) {
@@ -305,11 +309,15 @@ public class UdpDiscoveryPresenceManager {
 
         try {
             String url = config.getEffectiveServerBaseUrl() + "/api/peers/" + targetUserId;
-            HttpRequest req = HttpRequest.newBuilder()
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .timeout(Duration.ofMillis(1200))
-                    .GET()
-                    .build();
+                    .GET();
+            String jwt = config.getCurrentJwtToken();
+            if (jwt != null && !jwt.isBlank()) {
+                reqBuilder.header("Authorization", "Bearer " + jwt);
+            }
+            HttpRequest req = reqBuilder.build();
             HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
             if (resp.statusCode() == 200) {
                 Map<String, String> map = SimpleJson.parseFlatJson(resp.body());

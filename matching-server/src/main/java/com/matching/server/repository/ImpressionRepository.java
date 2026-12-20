@@ -20,4 +20,7 @@ public interface ImpressionRepository extends JpaRepository<Impression, Long> {
 
     @Query("SELECT COUNT(i) FROM Impression i WHERE i.action IN ('LIKE', 'SKIP', 'ACCEPT', 'DECLINE', 'EARLY_END', 'REPORT')")
     long countLabeledImpressions();
+
+    @Query("SELECT i.userId, i.candidateId, i.action, i.actionAt, i.shownAt FROM Impression i")
+    List<Object[]> findLightweightSignals();
 }

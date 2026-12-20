@@ -156,13 +156,21 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
           <button
             type="button"
             disabled={resetMutation.isPending}
-            onClick={() => resetMutation.mutate()}
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Xem lại các hồ sơ bạn đã bỏ qua trước đó? (Ghép đôi và tin nhắn hiện có vẫn được giữ nguyên)'
+                )
+              ) {
+                resetMutation.mutate();
+              }
+            }}
             className="px-4 py-2 rounded-full bg-surface-container-lowest hover:bg-surface-container-high border border-outline-variant/50 font-label-md text-label-md text-on-surface flex items-center gap-1.5 shadow-sm transition-colors"
           >
             <span className="material-symbols-outlined text-[17px] text-primary-container dark:text-primary">
               refresh
             </span>
-            <span>Làm mới lượt xem</span>
+            <span>Xem lại hồ sơ đã bỏ qua</span>
           </button>
         </div>
       </section>
@@ -325,7 +333,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
           icon="travel_explore"
           title="Không còn hồ sơ nào khớp bộ lọc"
           description="Bạn đã tương tác hết các hồ sơ hiện có hoặc tiêu chí lọc hiện tại chưa khớp với ai."
-          actionLabel="Làm mới toàn bộ lượt xem"
+          actionLabel="Xem lại hồ sơ đã bỏ qua"
           onAction={() => resetMutation.mutate()}
           secondaryActionLabel="Đặt lại bộ lọc"
           onSecondaryAction={handleClearFilter}
@@ -520,16 +528,19 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
                           <h2 className="font-headline-md text-headline-md font-semibold">
                             {profile.displayName}, {profile.age}
                           </h2>
-                          <span className="material-symbols-outlined text-primary-fixed text-[19px] icon-filled">
-                            verified
-                          </span>
                         </div>
                         <p className="font-body-sm text-body-sm text-white/85 flex items-center gap-1.5 mt-0.5">
                           <span>Giới tính: {formatGenderLabel(profile.gender)}</span>
-                          {livePeer?.lanIp && (
+                          {livePeer?.online && (
                             <>
                               <span>•</span>
-                              <span>LAN {livePeer.lanIp}</span>
+                              <span>
+                                {livePeer.lanIp &&
+                                livePeer.lanIp !== 'cloud-relay' &&
+                                livePeer.tcpChatPort > 0
+                                  ? `LAN ${livePeer.lanIp}`
+                                  : 'Trực tuyến (Cloud)'}
+                              </span>
                             </>
                           )}
                         </p>

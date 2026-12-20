@@ -1,5 +1,6 @@
 package com.matching.server.controller;
 
+import com.matching.server.config.NetworkProperties;
 import com.matching.server.dto.PeerNodeDto;
 import com.matching.server.service.PeerRegistryService;
 import com.matching.server.service.ProfileExtendedService;
@@ -7,6 +8,7 @@ import com.matching.server.service.UdpDiscoveryAndHeartbeatServer;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.LinkedHashMap;
@@ -21,32 +23,40 @@ public class PeerRegistryController {
     private final PeerRegistryService peerRegistryService;
     private final ProfileExtendedService profileExtendedService;
     private final UdpDiscoveryAndHeartbeatServer udpServer;
+    private final NetworkProperties networkProperties;
 
     public PeerRegistryController(
             PeerRegistryService peerRegistryService,
             ProfileExtendedService profileExtendedService,
-            UdpDiscoveryAndHeartbeatServer udpServer
+            UdpDiscoveryAndHeartbeatServer udpServer,
+            NetworkProperties networkProperties
     ) {
         this.peerRegistryService = peerRegistryService;
         this.profileExtendedService = profileExtendedService;
         this.udpServer = udpServer;
+        this.networkProperties = networkProperties;
     }
 
     /**
-     * Peer Agent gọi REST API này (hoặc gửi UDP Heartbeat cổng 8889) để đăng ký
-     * IP LAN thật và các cổng TCP Chat (9101), TCP File (9301), UDP Peer (9201).
+     * Peer Agent gọi REST API này để đăng ký IP LAN và cổng TCP/UDP.
+     * Bắt buộc JWT và chỉ được đăng ký đúng cho userId của chính tài khoản đã xác thực.
      */
     @PostMapping("/peers/register")
     public ResponseEntity<PeerNodeDto> registerPeer(
+            Authentication authentication,
             @Valid @RequestBody PeerNodeDto.RegisterPeerRequest req,
             HttpServletRequest servletRequest
     ) {
+        Long authUserId = (Long) authentication.getPrincipal();
+        if (req.userId() != null && !Objects.equals(authUserId, req.userId())) {
+            throw new IllegalArgumentException("Không có quyền đăng ký Peer thay cho người dùng khác");
+        }
         String effectiveIp = (req.lanIp() == null || req.lanIp().isBlank() || "0.0.0.0".equals(req.lanIp()))
                 ? servletRequest.getRemoteAddr()
                 : req.lanIp();
 
         PeerNodeDto node = peerRegistryService.registerOrUpdatePeer(
-                req.userId(),
+                authUserId,
                 effectiveIp,
                 req.tcpChatPort(),
                 req.tcpFilePort(),
@@ -57,22 +67,46 @@ public class PeerRegistryController {
     }
 
     @GetMapping("/peers")
-    public ResponseEntity<List<PeerNodeDto>> getAllPeers() {
-        return ResponseEntity.ok(peerRegistryService.getAllPeers());
+    public ResponseEntity<List<PeerNodeDto>> getAllPeers(Authentication authentication) {
+        Long authUserId = (Long) authentication.getPrincipal();
+        boolean redactForeignLanIps = !networkProperties.isUdpEnabled();
+        List<PeerNodeDto> list = peerRegistryService.getAllPeers().stream()
+                .map(node -> redactForeignLanIps && !Objects.equals(node.userId(), authUserId)
+                        ? redactNode(node)
+                        : node)
+                .toList();
+        return ResponseEntity.ok(list);
     }
 
     @GetMapping("/peers/{userId}")
-    public ResponseEntity<PeerNodeDto> getPeer(@PathVariable Long userId) {
+    public ResponseEntity<PeerNodeDto> getPeer(Authentication authentication, @PathVariable Long userId) {
+        Long authUserId = (Long) authentication.getPrincipal();
         PeerNodeDto node = peerRegistryService.getPeerNode(userId);
         if (node == null) {
             return ResponseEntity.notFound().build();
         }
+        if (!networkProperties.isUdpEnabled() && !Objects.equals(node.userId(), authUserId)) {
+            return ResponseEntity.ok(redactNode(node));
+        }
         return ResponseEntity.ok(node);
     }
 
+    private PeerNodeDto redactNode(PeerNodeDto node) {
+        return new PeerNodeDto(
+                node.userId(),
+                node.username(),
+                PeerRegistryService.CLOUD_RELAY_IP,
+                0,
+                0,
+                0,
+                0,
+                node.online(),
+                node.lastHeartbeatAt()
+        );
+    }
+
     /**
-     * Endpoint chẩn đoán Tầng Transport cho React UI hiển thị:
-     * Trả về IP LAN của Server, IP LAN thật của thiết bị gọi (Laptop/Điện thoại) và Ephemeral TCP Source Port.
+     * Endpoint chẩn đoán Tầng Transport cho React UI hiển thị (đã bảo vệ bằng JWT).
      */
     @GetMapping("/network/info")
     public ResponseEntity<Map<String, Object>> getNetworkTransportInfo(HttpServletRequest request) {
@@ -93,7 +127,7 @@ public class PeerRegistryController {
      */
     @PostMapping("/peers/interaction")
     public ResponseEntity<Map<String, Object>> recordPeerInteraction(
-            org.springframework.security.core.Authentication authentication,
+            Authentication authentication,
             @RequestBody Map<String, Object> body
     ) {
         if (authentication == null || !(authentication.getPrincipal() instanceof Long authUserId)) {

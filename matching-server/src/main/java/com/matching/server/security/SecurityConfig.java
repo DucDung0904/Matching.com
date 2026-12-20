@@ -42,11 +42,8 @@ public class SecurityConfig {
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/peers/interaction").authenticated()
                 .requestMatchers(
                     "/api/auth/**",
-                    "/api/peers/**",
-                    "/api/network/**",
                     "/actuator/health",
                     "/ws-matching/**"
                 ).permitAll()

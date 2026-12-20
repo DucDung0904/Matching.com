@@ -35,6 +35,7 @@ import java.util.function.Consumer;
 public class LocalWebSocketBridgeServer {
 
     private static final String WEBSOCKET_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+    private static final long MAX_WS_FRAME_BYTES = 16L * 1024 * 1024;
 
     private final AgentConfig config;
     private final UdpDiscoveryPresenceManager discoveryManager;
@@ -391,12 +392,21 @@ public class LocalWebSocketBridgeServer {
         BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         String line;
         String secWebSocketKey = null;
+        String origin = null;
         while ((line = reader.readLine()) != null && !line.isEmpty()) {
-            if (line.toLowerCase().startsWith("sec-websocket-key:")) {
+            String lower = line.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("sec-websocket-key:")) {
                 secWebSocketKey = line.substring(line.indexOf(':') + 1).trim();
+            } else if (lower.startsWith("origin:")) {
+                origin = line.substring(line.indexOf(':') + 1).trim();
             }
         }
         if (secWebSocketKey == null) return false;
+        if (!isAllowedOrigin(origin)) {
+            out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            return false;
+        }
 
         MessageDigest sha1 = MessageDigest.getInstance("SHA-1");
         byte[] hash = sha1.digest((secWebSocketKey + WEBSOCKET_GUID).getBytes(StandardCharsets.UTF_8));
@@ -409,6 +419,43 @@ public class LocalWebSocketBridgeServer {
         out.write(response.getBytes(StandardCharsets.UTF_8));
         out.flush();
         return true;
+    }
+
+    public static boolean isAllowedOrigin(String origin) {
+        if (origin == null || origin.isBlank()) {
+            return true;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(origin.trim());
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null) {
+                return false;
+            }
+            String lowerScheme = scheme.toLowerCase(Locale.ROOT);
+            String lowerHost = host.toLowerCase(Locale.ROOT);
+            if (!"http".equals(lowerScheme) && !"https".equals(lowerScheme)) {
+                return false;
+            }
+            if ("localhost".equals(lowerHost) || "127.0.0.1".equals(lowerHost) || "::1".equals(lowerHost)) {
+                return true;
+            }
+            if ("http".equals(lowerScheme)) {
+                if (lowerHost.startsWith("192.168.") || lowerHost.startsWith("10.")) {
+                    return true;
+                }
+                if (lowerHost.startsWith("172.")) {
+                    String[] octets = lowerHost.split("\\.");
+                    if (octets.length == 4) {
+                        int second = Integer.parseInt(octets[1]);
+                        return second >= 16 && second <= 31;
+                    }
+                }
+            }
+            return "https".equals(lowerScheme) && lowerHost.endsWith(".vercel.app");
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String readWebSocketTextFrame(DataInputStream in, DataOutputStream out) throws IOException {
@@ -427,6 +474,10 @@ public class LocalWebSocketBridgeServer {
                 payloadLen = in.readUnsignedShort();
             } else if (payloadLen == 127) {
                 payloadLen = in.readLong();
+            }
+
+            if (payloadLen < 0 || payloadLen > MAX_WS_FRAME_BYTES) {
+                throw new IOException("WS frame payload vượt ngưỡng cho phép: " + payloadLen);
             }
 
             byte[] maskKey = new byte[4];

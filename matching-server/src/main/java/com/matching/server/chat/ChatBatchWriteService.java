@@ -4,10 +4,13 @@ import com.matching.server.chat.ChatAuthorizationService.ConversationRow;
 import com.matching.server.chat.ChatDtos.*;
 import com.matching.server.chat.ChatExceptions.ChatBackpressureException;
 import com.matching.server.chat.ChatExceptions.ChatForbiddenException;
+import com.matching.server.event.SimulationInteractionEvents.ChatMessagesPersistedEvent;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -75,6 +78,7 @@ public class ChatBatchWriteService {
     private final ChatAuthorizationService authorizationService;
     private final ChatMediaService mediaService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
     private BlockingQueue<PendingWriteJob> writeQueue;
     private ExecutorService workerPool;
@@ -89,12 +93,26 @@ public class ChatBatchWriteService {
             ChatMediaService mediaService,
             SimpMessagingTemplate messagingTemplate
     ) {
+        this(jdbcTemplate, transactionManager, chatProperties, authorizationService, mediaService, messagingTemplate, null);
+    }
+
+    @Autowired
+    public ChatBatchWriteService(
+            JdbcTemplate jdbcTemplate,
+            PlatformTransactionManager transactionManager,
+            ChatProperties chatProperties,
+            ChatAuthorizationService authorizationService,
+            ChatMediaService mediaService,
+            SimpMessagingTemplate messagingTemplate,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.chatProperties = chatProperties;
         this.authorizationService = authorizationService;
         this.mediaService = mediaService;
         this.messagingTemplate = messagingTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     @PostConstruct
@@ -255,6 +273,14 @@ public class ChatBatchWriteService {
                 payload.put("conversationId", msgs.get(0).conversationId());
                 payload.put("messages", msgs);
                 messagingTemplate.convertAndSend("/topic/chat-events/" + recipientId, payload);
+                if (eventPublisher != null) {
+                    eventPublisher.publishEvent(new ChatMessagesPersistedEvent(
+                            senderId,
+                            recipientId,
+                            msgs.get(0).conversationId(),
+                            List.copyOf(msgs)
+                    ));
+                }
             } catch (Exception ex) {
                 log.warn("[ChatRelay] Không thể đẩy STOMP relay tới userId={}: {}", recipientId, ex.getMessage());
             }

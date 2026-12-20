@@ -12,13 +12,15 @@ public class AuthDtos {
 
         @NotBlank(message = "Email không được để trống")
         @Email(message = "Email không đúng định dạng")
+        @Size(max = 100, message = "Email tối đa 100 ký tự")
         String email,
 
         @NotBlank(message = "Mật khẩu không được để trống")
-        @Size(min = 4, max = 100, message = "Mật khẩu tối thiểu 4 ký tự")
+        @Size(min = 4, max = 72, message = "Mật khẩu từ 4 đến 72 ký tự")
         String password,
 
         @NotBlank(message = "Tên hiển thị không được để trống")
+        @Size(max = 80, message = "Tên hiển thị tối đa 80 ký tự")
         String displayName,
 
         @NotNull(message = "Tuổi không được để trống")
@@ -28,8 +30,11 @@ public class AuthDtos {
 
         Gender gender,
         Gender interestedIn,
+        @Size(max = 500, message = "Bio tối đa 500 ký tự")
         String bio,
+        @Size(max = 300, message = "Sở thích tối đa 300 ký tự")
         String interests,
+        @Size(max = 300, message = "Đường dẫn ảnh đại diện tối đa 300 ký tự")
         String avatarUrl
     ) {}
 

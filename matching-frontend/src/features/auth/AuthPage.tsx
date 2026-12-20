@@ -11,6 +11,7 @@ import {
 import { loginApi, registerApi } from './authApi';
 import { useAuthStore } from './authStore';
 import { extractApiErrorMessage } from '../../shared/api/httpClient';
+import { ENV } from '../../shared/config/env';
 import { useThemeStore } from '../../shared/theme/themeStore';
 
 interface AuthPageProps {
@@ -38,10 +39,30 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [rememberDevice, setRememberDevice] = useState<boolean>(true);
   const [showOptionalRegFields, setShowOptionalRegFields] = useState<boolean>(false);
+  const [cloudWakeState, setCloudWakeState] = useState<'idle' | 'waking' | 'ready'>('idle');
+  const [policyModal, setPolicyModal] = useState<'terms' | 'safety' | null>(null);
 
   useEffect(() => {
     syncViewportTheme();
   }, [syncViewportTheme]);
+
+  useEffect(() => {
+    const apiBase = ENV.API_BASE_URL;
+    if (!apiBase.startsWith('https://')) return;
+    const healthUrl = `${apiBase.replace(/\/api\/?$/, '')}/actuator/health`;
+    let cancelled = false;
+    setCloudWakeState('waking');
+    fetch(healthUrl, { mode: 'cors' })
+      .then((r) => {
+        if (!cancelled && r.ok) setCloudWakeState('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setCloudWakeState('waking');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setServerError('');
@@ -327,6 +348,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <input
                   id="reg-email"
                   type="email"
+                  maxLength={100}
                   autoComplete="email"
                   placeholder="name@example.com"
                   className="w-full min-h-[50px] px-4 py-3 rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/75 text-[15px] text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-primary-container transition-all"
@@ -431,6 +453,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                 <input
                   id="reg-password"
                   type={showPassword ? 'text' : 'password'}
+                  maxLength={72}
                   autoComplete="new-password"
                   placeholder="Tạo mật khẩu an toàn"
                   className="w-full min-h-[50px] pl-4 pr-14 py-3 rounded-2xl bg-surface-container-lowest dark:bg-surface-container-low border border-outline-variant/75 text-[15px] text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container focus:border-primary-container transition-all"
@@ -538,24 +561,96 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
           </p>
         </div>
 
+        {cloudWakeState !== 'idle' && (
+          <div className="mt-4 flex items-center justify-center gap-2 text-[12.5px] font-medium text-on-surface-variant">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                cloudWakeState === 'ready' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+              }`}
+            />
+            <span>
+              {cloudWakeState === 'ready'
+                ? 'Máy chủ Cloud đã sẵn sàng'
+                : 'Đang đánh thức máy chủ Cloud miễn phí...'}
+            </span>
+          </div>
+        )}
+
         {/* Minimal Safety Assurance Card */}
-        <div className="mt-6 p-4 rounded-2xl bg-surface-container-low border border-outline-variant/25 flex items-start gap-2.5">
+        <div className="mt-5 p-4 rounded-2xl bg-surface-container-low border border-outline-variant/25 flex items-start gap-2.5">
           <span className="material-symbols-outlined text-primary-container dark:text-primary text-[19px] shrink-0 mt-0.5">
             shield
           </span>
           <p className="text-[13px] leading-relaxed text-on-surface-variant">
             Bằng việc tiếp tục, bạn đồng ý với{' '}
-            <span className="text-primary-container dark:text-primary font-semibold">
+            <button
+              type="button"
+              onClick={() => setPolicyModal('terms')}
+              className="text-primary-container dark:text-primary font-semibold hover:underline"
+            >
               Điều khoản dịch vụ
-            </span>{' '}
+            </button>{' '}
             và{' '}
-            <span className="text-primary-container dark:text-primary font-semibold">
+            <button
+              type="button"
+              onClick={() => setPolicyModal('safety')}
+              className="text-primary-container dark:text-primary font-semibold hover:underline"
+            >
               Tiêu chuẩn an toàn hẹn hò
-            </span>{' '}
+            </button>{' '}
             của matching.com. Thông tin cá nhân của bạn luôn được bảo mật tuyệt đối.
           </p>
         </div>
       </section>
+
+      {policyModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPolicyModal(null)}
+        >
+          <div
+            className="w-full max-w-md bg-surface-container-lowest rounded-3xl p-6 shadow-2xl border border-outline-variant/40 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-headline-sm text-headline-sm text-on-surface">
+                {policyModal === 'terms'
+                  ? 'Điều Khoản Dịch Vụ matching.com'
+                  : 'Tiêu Chuẩn An Toàn Hẹn Hò'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setPolicyModal(null)}
+                className="w-8 h-8 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="text-body-sm text-on-surface-variant space-y-2 leading-relaxed">
+              {policyModal === 'terms' ? (
+                <>
+                  <p>1. Người dùng cam kết đủ 18 tuổi trở lên và cung cấp thông tin trung thực.</p>
+                  <p>2. Tin nhắn P2P được ưu tiên lưu cục bộ trên thiết bị và đồng bộ có thời hạn 90 ngày trên máy chủ khi sử dụng Cloud Relay.</p>
+                  <p>3. Bạn có quyền hủy ghép đôi hoặc xóa vĩnh viễn tài khoản và toàn bộ lịch sử trò chuyện bất kỳ lúc nào.</p>
+                </>
+              ) : (
+                <>
+                  <p>1. Tôn trọng đối phương, nghiêm cấm quấy rối, lừa đảo hoặc gửi nội dung vi phạm pháp luật.</p>
+                  <p>2. Hệ thống hỗ trợ Chặn và Báo cáo hai chiều: hai bên sẽ ngừng hiển thị và ngắt toàn bộ kênh trò chuyện ngay lập tức.</p>
+                  <p>3. Không chia sẻ thông tin tài chính hay mật khẩu cá nhân qua khung trò chuyện.</p>
+                </>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setPolicyModal(null)}
+              className="w-full min-h-[44px] rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md"
+            >
+              Đã hiểu
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

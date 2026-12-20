@@ -5,12 +5,17 @@ server:
   # Bind vào 0.0.0.0 để hoạt động trên cả LAN lẫn Container Cloud (Koyeb/Render đọc biến PORT)
   address: 0.0.0.0
   port: ${PORT:8080}
+  forward-headers-strategy: framework
 
 debug: false
 
 spring:
   application:
     name: matching-date-p2p-server
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
   datasource:
     # Kết nối tới MySQL/MariaDB (mặc định XAMPP LAN) hoặc TiDB Cloud Starter qua biến DB_URL
     # Luôn giữ rewriteBatchedStatements=true để JdbcTemplate.batchUpdate gom multi-row INSERT thực sự
@@ -20,12 +25,16 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: ${DB_POOL_MAX:20}
+      max-lifetime: 240000
+      keepalive-time: 60000
+      connection-timeout: 10000
   flyway:
     enabled: true
     baseline-on-migrate: true
     baseline-version: 1
     locations: classpath:db/migration
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO:update}
     show-sql: false
@@ -35,6 +44,10 @@ spring:
 
 # Cấu hình tầng Transport Hybrid (LAN + Cloud Internet) & Thuật toán Matching
 app:
+  seed:
+    demo-users: ${APP_SEED_DEMO_USERS:true}
+  security:
+    auth-rate-limit-enabled: ${APP_AUTH_RATE_LIMIT_ENABLED:true}
   network:
     # Bật UDP Discovery/Heartbeat khi chạy LAN; đặt APP_UDP_ENABLED=false khi deploy lên PaaS Cloud (Koyeb/Render)
     udp-enabled: ${APP_UDP_ENABLED:true}
@@ -59,6 +72,7 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   matching:
     algo-version: "prior-v1.0"
+    admin-metrics-enabled: ${APP_ADMIN_METRICS_ENABLED:true}
     swipe-rate-limit-per-minute: 20
     hard-filter:
       skip-cooldown-days: 14
@@ -146,3 +160,23 @@ app:
         - "image/gif"
         - "application/pdf"
         - "text/plain"
+  demo:
+    simulation:
+      enabled: ${APP_DEMO_SIMULATION_ENABLED:true}
+      purge-on-startup: ${APP_DEMO_SIMULATION_PURGE:false}
+      persona-password: ${APP_DEMO_SIMULATION_PASSWORD:DemoSim#2026!}
+      email-domain: ${APP_DEMO_SIMULATION_EMAIL_DOMAIN:sim.matching.local}
+      heartbeat-interval-ms: ${APP_DEMO_SIMULATION_HEARTBEAT_MS:60000}
+      like-back-enabled: ${APP_DEMO_SIMULATION_LIKE_BACK_ENABLED:true}
+      like-back-threshold: ${APP_DEMO_SIMULATION_LIKE_BACK_THRESHOLD:0.55}
+      like-back-delay-min-ms: ${APP_DEMO_SIMULATION_LIKE_DELAY_MIN_MS:1500}
+      like-back-delay-max-ms: ${APP_DEMO_SIMULATION_LIKE_DELAY_MAX_MS:3500}
+      live-connect-enabled: ${APP_DEMO_SIMULATION_LIVE_CONNECT_ENABLED:true}
+      live-connect-join-delay-ms: ${APP_DEMO_SIMULATION_CONNECT_JOIN_DELAY_MS:2000}
+      live-connect-accept-delay-ms: ${APP_DEMO_SIMULATION_CONNECT_ACCEPT_DELAY_MS:1500}
+      live-connect-continue-threshold: ${APP_DEMO_SIMULATION_CONNECT_CONTINUE_THRESHOLD:0.45}
+      chat-reply-enabled: ${APP_DEMO_SIMULATION_CHAT_REPLY_ENABLED:true}
+      chat-reply-delay-min-ms: ${APP_DEMO_SIMULATION_CHAT_DELAY_MIN_MS:1500}
+      chat-reply-delay-max-ms: ${APP_DEMO_SIMULATION_CHAT_DELAY_MAX_MS:3000}
+      chat-max-auto-replies-per-conversation: ${APP_DEMO_SIMULATION_MAX_REPLIES:6}
+      refresh-pending-daily-picks-on-boot: ${APP_DEMO_SIMULATION_REFRESH_PICKS:true}

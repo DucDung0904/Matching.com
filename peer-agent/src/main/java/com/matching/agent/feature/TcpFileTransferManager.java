@@ -438,8 +438,8 @@ public class TcpFileTransferManager {
             // Trường hợp bên gửi mở kết nối chỉ để hủy phiên đang PAUSED (OP_FILE_CANCEL)
             if (firstFrame.opcode() == TcpFileProtocolCodec.OP_FILE_CANCEL) {
                 Map<String, String> cMap = SimpleJson.parseFlatJson(firstFrame.payloadAsUtf8());
-                String tid = cMap.getOrDefault("transferId", "");
-                String fname = cMap.getOrDefault("fileName", "file");
+                String tid = sanitizeTransferId(cMap.get("transferId"));
+                String fname = sanitizeFileName(cMap.getOrDefault("fileName", "file"));
                 deletePartFileQuietly(tid);
                 log("[GĐ5 CANCEL <-] Nhận lệnh hủy phiên " + tid + " -> Đã xóa file tạm .part");
                 emitTransferStatus(tid, "INCOMING", 0L, fname, 0, 1, 0, 0, "CANCELLED",
@@ -452,15 +452,20 @@ public class TcpFileTransferManager {
             }
 
             Map<String, String> init = SimpleJson.parseFlatJson(firstFrame.payloadAsUtf8());
-            currentTransferId = init.getOrDefault("transferId", "ft-" + System.currentTimeMillis());
+            currentTransferId = sanitizeTransferId(init.get("transferId"));
             long senderUserId = Long.parseLong(init.getOrDefault("senderUserId", "0"));
-            String fileName = init.getOrDefault("fileName", "received.bin");
+            String fileName = sanitizeFileName(init.getOrDefault("fileName", "received.bin"));
             String mimeType = init.getOrDefault("mimeType", guessMimeType(fileName));
             long fileSize = Long.parseLong(init.getOrDefault("fileSize", "0"));
             int totalChunks = Integer.parseInt(init.getOrDefault("totalChunks", "1"));
             String expectedSha256 = init.getOrDefault("fullSha256", "");
 
-            partFile = baseTransferDir.resolve("incoming").resolve(currentTransferId + ".part").toFile();
+            if (fileSize < 0 || fileSize > 50L * 1024 * 1024 || totalChunks < 1 || totalChunks > 2048) {
+                log("[GĐ5 TCP-File] Từ chối tệp vượt giới hạn an toàn: fileSize=" + fileSize + ", totalChunks=" + totalChunks);
+                return;
+            }
+
+            partFile = resolveSafeSubPath("incoming", currentTransferId + ".part").toFile();
 
             // Kiểm tra xem đã nhận dở trước đó chưa để tính chính xác vị trí Resume
             int resumeFromChunk = 0;
@@ -521,6 +526,9 @@ public class TcpFileTransferManager {
                     }
 
                     ChunkPayload chunk = TcpFileProtocolCodec.decodeChunkPayload(frame.payload());
+                    if (chunk.chunkIndex() < 0 || chunk.chunkIndex() >= totalChunks) {
+                        throw new IOException("Chunk index ngoài phạm vi: " + chunk.chunkIndex());
+                    }
                     long actualCrc = TcpFileProtocolCodec.computeCrc32(chunk.data(), 0, chunk.data().length);
 
                     if (actualCrc != chunk.crc32()) {
@@ -574,7 +582,7 @@ public class TcpFileTransferManager {
                     fileName, partFile.length(), resumeFromChunk, shaOk ? "KHỚP 100%" : "SAI CHECKSUM", avgKBps));
 
             if (shaOk) {
-                Path finalPath = baseTransferDir.resolve("received").resolve(currentTransferId + "_" + sanitizeFileName(fileName));
+                Path finalPath = resolveSafeSubPath("received", currentTransferId + "_" + sanitizeFileName(fileName));
                 Files.move(partFile.toPath(), finalPath, StandardCopyOption.REPLACE_EXISTING);
 
                 Long myUserId = config.getCurrentUserId();
@@ -642,14 +650,34 @@ public class TcpFileTransferManager {
     }
 
     public File getPartFile(String transferId) {
-        return baseTransferDir.resolve("incoming").resolve(transferId + ".part").toFile();
+        return resolveSafeSubPath("incoming", sanitizeTransferId(transferId) + ".part").toFile();
     }
 
     private void deletePartFileQuietly(String transferId) {
         if (transferId == null || transferId.isBlank()) return;
         try {
-            Files.deleteIfExists(baseTransferDir.resolve("incoming").resolve(transferId + ".part"));
+            Files.deleteIfExists(resolveSafeSubPath("incoming", sanitizeTransferId(transferId) + ".part"));
         } catch (Exception ignored) {}
+    }
+
+    public static String sanitizeTransferId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "ft-" + System.currentTimeMillis();
+        }
+        String cleaned = raw.replaceAll("[^a-zA-Z0-9_-]", "");
+        if (cleaned.length() > 80) {
+            cleaned = cleaned.substring(0, 80);
+        }
+        return cleaned.isBlank() ? "ft-" + System.currentTimeMillis() : cleaned;
+    }
+
+    private Path resolveSafeSubPath(String subFolder, String fileName) {
+        Path root = baseTransferDir.resolve(subFolder).toAbsolutePath().normalize();
+        Path resolved = root.resolve(fileName).normalize();
+        if (!resolved.startsWith(root)) {
+            throw new SecurityException("Phát hiện đường dẫn vượt phạm vi thư mục truyền tệp!");
+        }
+        return resolved;
     }
 
     private String sanitizeFileName(String name) {

@@ -9,6 +9,11 @@ import com.matching.server.dto.PeerNodeDto;
 import com.matching.server.dto.SwipeDtos;
 import com.matching.server.entity.ConnectSession;
 import com.matching.server.entity.Impression;
+import com.matching.server.event.SimulationInteractionEvents.LiveConnectQueueJoinedEvent;
+import com.matching.server.event.SimulationInteractionEvents.LiveConnectQueueLeftEvent;
+import com.matching.server.event.SimulationInteractionEvents.LiveConnectSessionStateEvent;
+import com.matching.server.event.UserLifecycleEvents.UserAccountDeletedEvent;
+import com.matching.server.event.UserLifecycleEvents.UserBlockedEvent;
 import com.matching.server.matching.connect.GraphPairMatcher.WeightedCandidateEdge;
 import com.matching.server.matching.filter.HardFilterContext;
 import com.matching.server.matching.filter.HardFilterService;
@@ -28,6 +33,9 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -157,6 +165,7 @@ public class LiveConnectEngine {
     private final SimpMessagingTemplate messagingTemplate;
     private final MatchingProperties properties;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     // Hàng đợi lệnh của Actor 1 luồng duy nhất
     private final BlockingQueue<Runnable> actorMailbox = new LinkedBlockingQueue<>();
@@ -183,6 +192,7 @@ public class LiveConnectEngine {
     private final Map<Long, Deque<Long>> actionTimestampsByUser = new HashMap<>();
     private final AtomicLong eventSequence = new AtomicLong(10000L);
     private long lastMatchingTickEpochMs = 0L;
+    private long lastNotifyOptInCheckMs = 0L;
 
     // Bộ chỉ số đo lường thời gian thực của Chế độ kết nối (Connect Metrics)
     private final List<Double> recordedWaitSeconds = new CopyOnWriteArrayList<>();
@@ -214,6 +224,28 @@ public class LiveConnectEngine {
             MatchingProperties properties,
             ObjectMapper objectMapper
     ) {
+        this(snapshotLoader, hardFilterService, scoringService, graphPairMatcher,
+                connectSessionRepository, impressionRepository, peerRegistryService,
+                profileExtendedService, matchingAppService, messagingTemplate,
+                properties, objectMapper, null);
+    }
+
+    @Autowired
+    public LiveConnectEngine(
+            MatchingSnapshotLoader snapshotLoader,
+            HardFilterService hardFilterService,
+            ScoringService scoringService,
+            GraphPairMatcher graphPairMatcher,
+            ConnectSessionRepository connectSessionRepository,
+            ImpressionRepository impressionRepository,
+            PeerRegistryService peerRegistryService,
+            ProfileExtendedService profileExtendedService,
+            MatchingAppService matchingAppService,
+            SimpMessagingTemplate messagingTemplate,
+            MatchingProperties properties,
+            ObjectMapper objectMapper,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.snapshotLoader = snapshotLoader;
         this.hardFilterService = hardFilterService;
         this.scoringService = scoringService;
@@ -226,6 +258,7 @@ public class LiveConnectEngine {
         this.messagingTemplate = messagingTemplate;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.eventPublisher = eventPublisher;
     }
 
     @PostConstruct
@@ -385,6 +418,19 @@ public class LiveConnectEngine {
         this.bypassPeerRegistryOnlineCheckForTest = bypass;
     }
 
+    /**
+     * Kiểm tra nhanh xem hai người dùng có đang ở cùng một phiên Live Connect hoạt động hay không.
+     */
+    public boolean isPairInActiveSession(Long userA, Long userB) {
+        if (userA == null || userB == null) return false;
+        return executeOnActorSync(() -> {
+            Long sessionId = activeSessionIdByUser.get(userA);
+            if (sessionId == null) return false;
+            ActiveSessionRuntime rt = activeSessionsById.get(sessionId);
+            return rt != null && rt.entity.involvesUser(userB);
+        });
+    }
+
     // =========================================================================
     // LOGIC XỬ LÝ TUẦN TỰ BÊN TRONG LUỒNG DUY NHẤT CỦA ACTOR
     // =========================================================================
@@ -434,6 +480,9 @@ public class LiveConnectEngine {
                 "Đang tìm kiếm người phù hợp đang trực tuyến...");
         if (idemKey != null) idempotencyCache.put(idemKey, resp);
         broadcastQueueStatsToAll();
+        if (activeQueue.containsKey(userId)) {
+            publishEventSafe(new LiveConnectQueueJoinedEvent(userId));
+        }
         return resp;
     }
 
@@ -443,6 +492,7 @@ public class LiveConnectEngine {
         pausedWaitEntriesInProposal.remove(userId);
         timedOutUsers.remove(userId);
         broadcastQueueStatsToAll();
+        publishEventSafe(new LiveConnectQueueLeftEvent(userId));
         return buildStatusResponseInternal(userId, nowMs, "Đã rời hàng đợi kết nối trực tiếp.");
     }
 
@@ -514,6 +564,8 @@ public class LiveConnectEngine {
 
             pushUserConnectEvent(cs.getUser1Id(), "STARTED", "Kết nối hai chiều thành công! Bắt đầu trò chuyện trực tiếp P2P.");
             pushUserConnectEvent(cs.getUser2Id(), "STARTED", "Kết nối hai chiều thành công! Bắt đầu trò chuyện trực tiếp P2P.");
+            publishEventSafe(new LiveConnectSessionStateEvent(
+                    cs.getId(), cs.getUser1Id(), cs.getUser2Id(), "CONNECTED", userId, null, cs.getCompatibilityScore()));
         } else {
             connectSessionRepository.save(cs);
             updateImpressionAction(userId.equals(cs.getUser1Id()) ? runtime.impression1Id : runtime.impression2Id, "ACCEPT", null);
@@ -727,6 +779,8 @@ public class LiveConnectEngine {
                     pushUserConnectEvent(partnerId, "ACCEPTED",
                             "💚 Đối phương muốn Tiếp tục kết bạn với bạn! Hãy chọn 'Tiếp tục kết bạn' để lưu vào mục Tin Nhắn.");
                 }
+                publishEventSafe(new LiveConnectSessionStateEvent(
+                        cs.getId(), cs.getUser1Id(), cs.getUser2Id(), "END_CHOICE_PENDING", userId, "CONTINUE_FRIEND", cs.getCompatibilityScore()));
             }
 
             ConnectStatusResponse resp = buildStatusResponseInternal(userId, nowMs, null);
@@ -749,6 +803,7 @@ public class LiveConnectEngine {
             log.info("[LiveConnectActor] Loại userId={} khỏi hàng đợi QUEUED do mất kết nối Heartbeat.", disconnectedUserId);
             pushUserConnectEvent(disconnectedUserId, "CANCELLED", "Bạn đã rời hàng đợi do mất kết nối mạng.");
             broadcastQueueStatsToAll();
+            publishEventSafe(new LiveConnectQueueLeftEvent(disconnectedUserId));
         }
 
         Long sessionId = activeSessionIdByUser.get(disconnectedUserId);
@@ -817,6 +872,12 @@ public class LiveConnectEngine {
             return null;
         }
 
+        boolean shouldCheckOptIn = !notifyWhenAvailableUsers.isEmpty()
+                && (nowMs - lastNotifyOptInCheckMs) >= 15_000L;
+        if (activeQueue.size() < 2 && !shouldCheckOptIn) {
+            return null;
+        }
+
         // Nạp snapshot quần thể kèm tập user đang bận và lịch sử phiên 24 giờ gần nhất
         LocalDateTime since24h = LocalDateTime.now().minusHours(
                 Math.max(1, properties.getHardFilter().getConnectPairCooldownHours())
@@ -839,7 +900,10 @@ public class LiveConnectEngine {
         LoadedPopulationBundle bundle = snapshotLoader.loadPopulationBundle(activeSessionUsers, recentConnectPairs);
 
         // Kiểm tra thông báo cho người dùng đã đăng ký "Thông báo khi có người phù hợp online"
-        notifyWaitingOptInUsersIfCandidateAvailable(bundle);
+        if (shouldCheckOptIn || activeQueue.size() >= 2) {
+            lastNotifyOptInCheckMs = nowMs;
+            notifyWaitingOptInUsersIfCandidateAvailable(bundle);
+        }
 
         if (activeQueue.size() < 2) {
             return null;
@@ -972,11 +1036,21 @@ public class LiveConnectEngine {
         UserMatchingSnapshot snap1 = bundle.snapshotsByUserId().get(u1);
         UserMatchingSnapshot snap2 = bundle.snapshotsByUserId().get(u2);
 
-        List<MatchReasonDto> top3Reasons = edge.scoreResult().reasonsForA().stream()
-                .limit(3)
-                .toList();
-        String reasonsJson = toJsonSafe(top3Reasons, "[]");
-        String featuresJson = toJsonSafe(edge.scoreResult().featuresAToB(), "{}");
+        boolean u1IsEdgeA = Objects.equals(u1, edge.userAId());
+        List<MatchReasonDto> reasons1 = (u1IsEdgeA ? edge.scoreResult().reasonsForA() : edge.scoreResult().reasonsForB())
+                .stream().limit(3).toList();
+        List<MatchReasonDto> reasons2 = (u1IsEdgeA ? edge.scoreResult().reasonsForB() : edge.scoreResult().reasonsForA())
+                .stream().limit(3).toList();
+        String reasonsJson1 = toJsonSafe(reasons1, "[]");
+        String reasonsJson2 = toJsonSafe(reasons2, "[]");
+
+        Map<String, Double> features1To2 = u1IsEdgeA ? edge.scoreResult().featuresAToB() : edge.scoreResult().featuresBToA();
+        Map<String, Double> features2To1 = u1IsEdgeA ? edge.scoreResult().featuresBToA() : edge.scoreResult().featuresAToB();
+        String featuresJson1 = toJsonSafe(features1To2, "{}");
+        String featuresJson2 = toJsonSafe(features2To1, "{}");
+
+        double p1To2 = u1IsEdgeA ? edge.scoreResult().pAToB() : edge.scoreResult().pBToA();
+        double p2To1 = u1IsEdgeA ? edge.scoreResult().pBToA() : edge.scoreResult().pAToB();
 
         LocalDateTime now = LocalDateTime.now();
         ConnectSession cs = new ConnectSession();
@@ -984,8 +1058,8 @@ public class LiveConnectEngine {
         cs.setUser2Id(u2);
         cs.setStatus("PROPOSED");
         cs.setCompatibilityScore(edge.rawScoreS());
-        cs.setCommonReasonsJson(reasonsJson);
-        cs.setFeaturesJson(featuresJson);
+        cs.setCommonReasonsJson(reasonsJson1);
+        cs.setFeaturesJson(featuresJson1);
         cs.setAlgoVersion(edge.scoreResult().algoVersion());
         cs.setUser1Accepted(null);
         cs.setUser2Accepted(null);
@@ -994,11 +1068,13 @@ public class LiveConnectEngine {
         cs.setProposedAt(now);
         cs = connectSessionRepository.save(cs);
 
-        // Lưu 2 bản ghi Impression (source = CONNECT) cho 2 bên
-        Impression imp1 = createConnectImpression(u1, u2, edge.scoreResult(), featuresJson, reasonsJson, now);
-        Impression imp2 = createConnectImpression(u2, u1, edge.scoreResult(), featuresJson, reasonsJson, now);
+        // Lưu 2 bản ghi Impression (source = CONNECT) đúng vector đặc trưng & xác suất theo từng chiều
+        Impression imp1 = createConnectImpression(u1, u2, edge.scoreResult().scoreS(), p1To2, p2To1,
+                edge.scoreResult().algoVersion(), featuresJson1, reasonsJson1, now);
+        Impression imp2 = createConnectImpression(u2, u1, edge.scoreResult().scoreS(), p2To1, p1To2,
+                edge.scoreResult().algoVersion(), featuresJson2, reasonsJson2, now);
 
-        ActiveSessionRuntime runtime = new ActiveSessionRuntime(cs, snap1, snap2, top3Reasons, nowMs);
+        ActiveSessionRuntime runtime = new ActiveSessionRuntime(cs, snap1, snap2, reasons1, nowMs);
         runtime.impression1Id = imp1.getId();
         runtime.impression2Id = imp2.getId();
 
@@ -1017,6 +1093,8 @@ public class LiveConnectEngine {
 
         log.info("[LiveConnectActor] Tạo đề xuất PROPOSED #{} giữa User {} và User {} (S={}, θ={}, weight={}, độ trễ thông báo={} ms)",
                 cs.getId(), u1, u2, edge.rawScoreS(), edge.dynamicThreshold(), edge.edgeWeight(), latencyMs);
+        publishEventSafe(new LiveConnectSessionStateEvent(
+                cs.getId(), u1, u2, "PROPOSED", null, null, cs.getCompatibilityScore()));
     }
 
     private void checkAndExpireTimedOutProposals(long nowMs) {
@@ -1177,12 +1255,27 @@ public class LiveConnectEngine {
         activeSessionsById.remove(cs.getId());
         activeSessionIdByUser.remove(cs.getUser1Id(), cs.getId());
         activeSessionIdByUser.remove(cs.getUser2Id(), cs.getId());
+        publishEventSafe(new LiveConnectSessionStateEvent(
+                cs.getId(), cs.getUser1Id(), cs.getUser2Id(), terminalStatus, null, endReason, cs.getCompatibilityScore()));
+    }
+
+    private void publishEventSafe(Object event) {
+        if (eventPublisher == null || event == null) return;
+        try {
+            eventPublisher.publishEvent(event);
+        } catch (Exception ex) {
+            log.warn("[LiveConnectActor] Lỗi khi phát sự kiện mô phỏng {}: {}",
+                    event.getClass().getSimpleName(), ex.getMessage());
+        }
     }
 
     private Impression createConnectImpression(
             Long viewerId,
             Long candidateId,
-            CompatibilityScoreResult sr,
+            double scoreS,
+            double pViewerToCand,
+            double pCandToViewer,
+            String algoVersion,
             String featuresJson,
             String reasonsJson,
             LocalDateTime now
@@ -1194,13 +1287,48 @@ public class LiveConnectEngine {
         imp.setShownAt(now);
         imp.setDwellMs(0L);
         imp.setAction("SHOWN");
-        imp.setScoreAtShow(sr.scoreS());
-        imp.setpAToB(sr.pAToB());
-        imp.setpBToA(sr.pBToA());
+        imp.setScoreAtShow(scoreS);
+        imp.setpAToB(pViewerToCand);
+        imp.setpBToA(pCandToViewer);
         imp.setFeaturesJson(featuresJson);
         imp.setReasonsJson(reasonsJson);
-        imp.setAlgoVersion(sr.algoVersion());
+        imp.setAlgoVersion(algoVersion);
         return impressionRepository.save(imp);
+    }
+
+    @EventListener
+    public void onUserAccountDeleted(UserAccountDeletedEvent event) {
+        if (event == null || event.userId() == null || !running) return;
+        Long userId = event.userId();
+        executeOnActorSync(() -> {
+            notifyWhenAvailableUsers.remove(userId);
+            timedOutUsers.remove(userId);
+            lastRecentlyEndedSessionByUser.remove(userId);
+            actionTimestampsByUser.remove(userId);
+            handleUserDisconnectedInternal(userId, System.currentTimeMillis());
+            lastRecentlyEndedSessionByUser.entrySet().removeIf(e -> e.getValue().entity.involvesUser(userId));
+            return null;
+        });
+    }
+
+    @EventListener
+    public void onUserBlocked(UserBlockedEvent event) {
+        if (event == null || event.actorId() == null || event.targetId() == null || !running) return;
+        submitToActor(() -> {
+            long nowMs = System.currentTimeMillis();
+            Long sid = activeSessionIdByUser.get(event.actorId());
+            if (sid == null) return null;
+            ActiveSessionRuntime runtime = activeSessionsById.get(sid);
+            if (runtime == null || !runtime.entity.involvesUser(event.targetId())) return null;
+
+            String endReason = "REPORT".equalsIgnoreCase(event.actionType()) ? "REPORTED" : "BLOCKED";
+            terminateActiveSessionRuntime(runtime, "ENDED", endReason, nowMs);
+            lastRecentlyEndedSessionByUser.put(event.actorId(), runtime);
+            lastRecentlyEndedSessionByUser.put(event.targetId(), runtime);
+            pushUserConnectEvent(event.actorId(), "ENDED", "Đã chặn tương tác và đóng phiên trò chuyện.");
+            pushUserConnectEvent(event.targetId(), "ENDED", "Phiên trò chuyện đã kết thúc.");
+            return null;
+        });
     }
 
     private void updateImpressionAction(Long impressionId, String action, String skipOrEndReason) {

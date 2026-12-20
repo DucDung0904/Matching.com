@@ -235,7 +235,7 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
   }, [picks]);
 
   const radarAxesValues = useMemo(() => {
-    if (picks.length === 0) return [0.85, 0.82, 0.88, 0.8, 0.86];
+    if (picks.length === 0) return [0, 0, 0, 0, 0];
     const avgOf = (key: string, fallback = 0.8) => {
       const sum = picks.reduce((acc, p) => acc + (p.featureBreakdown?.[key] ?? fallback), 0);
       return sum / picks.length;
@@ -630,9 +630,6 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
                       <span className="font-title-lg text-title-lg text-amber-300">
                         {frontMobileCard.age}
                       </span>
-                      <span className="material-symbols-outlined text-sky-300 text-[19px] icon-filled">
-                        verified
-                      </span>
                     </div>
 
                     <div className="flex items-center gap-2 text-white/85 font-body-sm text-body-sm">
@@ -721,7 +718,7 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
                       handleSkipWithReason(frontMobileCard);
                       setMobileActiveIdx((i) => i + 1);
                     }}
-                    className="w-13 h-13 p-3 rounded-full bg-surface-container-high border-2 border-error/50 text-error flex items-center justify-center shadow-lg active:scale-90 transition-transform"
+                    className="w-12 h-12 p-3 rounded-full bg-surface-container-high border-2 border-error/50 text-error flex items-center justify-center shadow-lg active:scale-90 transition-transform"
                   >
                     <span className="material-symbols-outlined text-[25px]">close</span>
                   </button>
@@ -740,7 +737,7 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
                     aria-label="Thả tim thích hồ sơ"
                     disabled={actionMutation.isPending}
                     onClick={() => handleLike(frontMobileCard)}
-                    className="w-15 h-15 p-3.5 rounded-full bg-gradient-to-tr from-primary-container to-secondary-container text-white flex items-center justify-center shadow-xl active:scale-90 transition-transform"
+                    className="w-14 h-14 p-3.5 rounded-full bg-gradient-to-tr from-primary-container to-secondary-container text-white flex items-center justify-center shadow-xl active:scale-90 transition-transform"
                   >
                     <span className="material-symbols-outlined text-[28px] icon-filled">
                       favorite
@@ -940,9 +937,6 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
                             <h2 className="font-headline-md text-headline-md font-semibold truncate">
                               {card.displayName}, {card.age}
                             </h2>
-                            <span className="material-symbols-outlined text-primary-fixed text-[19px] icon-filled shrink-0">
-                              verified
-                            </span>
                           </div>
                           <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-md font-label-sm text-[10.5px] shrink-0">
                             #{card.rankOrder}

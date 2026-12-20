@@ -66,6 +66,31 @@ public class GreedyCappedMmrDailyPickAllocator implements DailyPickAllocator {
         if (population == null || population.isEmpty()) {
             return Collections.emptyMap();
         }
+        return allocateDailyBatch(
+                population,
+                population.keySet(),
+                hardFilterContext,
+                scoringContext,
+                initialExposureCounts,
+                randomSeed
+        );
+    }
+
+    @Override
+    public Map<Long, List<CandidateAllocation>> allocateDailyBatch(
+            Map<Long, UserMatchingSnapshot> population,
+            Set<Long> targetViewerIds,
+            HardFilterContext hardFilterContext,
+            ScoringContext scoringContext,
+            Map<Long, Integer> initialExposureCounts,
+            long randomSeed
+    ) {
+        if (population == null || population.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        if (targetViewerIds != null && targetViewerIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
 
         int k = Math.max(1, properties.getDaily().getPicksCount());
         int cap = Math.max(1, properties.getDaily().getDailyExposureCap());
@@ -77,11 +102,14 @@ public class GreedyCappedMmrDailyPickAllocator implements DailyPickAllocator {
             exposureByCandidate.putAll(initialExposureCounts);
         }
 
-        // Bước 1 & 2: Sinh ứng viên thỏa lọc cứng và chấm điểm S(A,B) + New-User Boost cho từng người dùng A
+        // Bước 1 & 2: Sinh ứng viên thỏa lọc cứng và chấm điểm S(A,B) + New-User Boost cho từng người dùng mục tiêu A
         Map<Long, List<ScoredCandidateEntry>> rankedPoolByUser = new LinkedHashMap<>();
         Map<Long, Boolean> reserveExplorationSlotByUser = new HashMap<>();
 
         for (UserMatchingSnapshot viewerA : population.values()) {
+            if (targetViewerIds != null && !targetViewerIds.contains(viewerA.getUserId())) {
+                continue;
+            }
             List<ScoredCandidateEntry> ranked = buildRankedCandidatesForViewer(
                     viewerA, population.values(), hardFilterContext, scoringContext
             );
@@ -94,7 +122,7 @@ public class GreedyCappedMmrDailyPickAllocator implements DailyPickAllocator {
         // Bước 3 & 4: Phân bổ tham lam toàn cục theo điểm MMR giảm dần có tôn trọng giới hạn cap của B
         Map<Long, List<CandidateAllocation>> allocatedByUser = new LinkedHashMap<>();
         Map<Long, Set<Long>> selectedCandidateIdsByUser = new HashMap<>();
-        for (Long uid : population.keySet()) {
+        for (Long uid : rankedPoolByUser.keySet()) {
             allocatedByUser.put(uid, new ArrayList<>());
             selectedCandidateIdsByUser.put(uid, new HashSet<>());
         }

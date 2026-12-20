@@ -31,7 +31,7 @@ Tài liệu hướng dẫn đưa **Matching.com** (nhánh `feat/hybrid-internet`
 ---
 
 ### Bước 2 — Deploy Backend (`matching-server`) trên Koyeb Free
-1. Truy cập https://app.koyeb.com -> đăng nhập bằng GitHub (không cần thẻ).
+1. Truy cập y -> đăng nhập bằng GitHub (không cần thẻ).
 2. Chọn **Create Web Service -> GitHub** -> chọn repo `DucDung0904/Matching.com`, nhánh **`feat/hybrid-internet`** (hoặc `main` sau khi merge).
 3. Cấu hình Build & Instance:
    - **Instance**: `Free` (512 MB RAM, 0.1 vCPU)

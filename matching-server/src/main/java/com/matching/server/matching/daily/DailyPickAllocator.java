@@ -8,6 +8,7 @@ import com.matching.server.matching.model.UserMatchingSnapshot;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Giao diện bộ phân bổ Gợi ý 5 người mỗi ngày (Pluggable Daily Pick Allocator - Đặc tả Mục C.3):
@@ -36,6 +37,20 @@ public interface DailyPickAllocator {
             Map<Long, Integer> initialExposureCounts,
             long randomSeed
     );
+
+    /**
+     * Phân bổ công bằng theo lô chỉ cho tập targetViewerIds (vẫn giữ toàn bộ population làm ứng viên).
+     */
+    default Map<Long, List<CandidateAllocation>> allocateDailyBatch(
+            Map<Long, UserMatchingSnapshot> population,
+            Set<Long> targetViewerIds,
+            HardFilterContext hardFilterContext,
+            ScoringContext scoringContext,
+            Map<Long, Integer> initialExposureCounts,
+            long randomSeed
+    ) {
+        return allocateDailyBatch(population, hardFilterContext, scoringContext, initialExposureCounts, randomSeed);
+    }
 
     /**
      * Phân bổ cho 1 người dùng đơn lẻ (khi người dùng mới vừa hoàn tất hồ sơ hoặc mở ứng dụng lần đầu trong ngày),

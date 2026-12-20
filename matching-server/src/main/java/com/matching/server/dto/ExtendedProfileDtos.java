@@ -94,6 +94,7 @@ public class ExtendedProfileDtos {
             @Size(max = 500)
             String bio,
 
+            @Size(max = 300, message = "Đường dẫn ảnh đại diện tối đa 300 ký tự")
             String avatarUrl,
 
             @NotNull

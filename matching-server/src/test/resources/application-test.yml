@@ -19,6 +19,8 @@ spring:
     show-sql: false
 
 app:
+  security:
+    auth-rate-limit-enabled: false
   network:
     udp-discovery-port: 18888
     udp-heartbeat-port: 18889
@@ -33,6 +35,10 @@ app:
       tick-interval-ms: 500
       proposal-timeout-seconds: 10
       max-wait-seconds: 120
+  demo:
+    simulation:
+      enabled: false
+      purge-on-startup: false
 
 logging:
   level:

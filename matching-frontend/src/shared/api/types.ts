@@ -268,6 +268,7 @@ export interface ProfileDto {
   avatarUrl: string | null;
   compatibilityScore: number | null;
   peerNode: PeerNodeDto | null;
+  compatibilityBreakdown?: Record<string, number> | null;
 }
 
 export interface UpdateProfileRequest {

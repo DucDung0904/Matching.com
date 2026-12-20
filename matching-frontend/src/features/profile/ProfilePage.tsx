@@ -16,6 +16,7 @@ import {
 } from '../../shared/api/types';
 import { useAuthStore } from '../auth/authStore';
 import { useP2PStore } from '../chat/p2pStore';
+import { deleteMyAccountApi } from '../chat/chatHistoryApi';
 import { AvatarFrame } from '../../shared/ui/AvatarFrame';
 import { extractApiErrorMessage } from '../../shared/api/httpClient';
 
@@ -82,15 +83,20 @@ export const ProfilePage: React.FC = () => {
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((s) => s.user);
   const updateLocalProfile = useAuthStore((s) => s.updateLocalProfile);
+  const clearSession = useAuthStore((s) => s.clearSession);
   const agentConnected = useP2PStore((s) => s.agentConnected);
   const stompConnected = useP2PStore((s) => s.stompConnected);
+  const resetP2PState = useP2PStore((s) => s.resetP2PState);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>('showcase');
   const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   // Form states
   const [displayName, setDisplayName] = useState('');
   const [age, setAge] = useState<number>(22);
+  const [ageInput, setAgeInput] = useState<string>('22');
   const [gender, setGender] = useState<Gender>('MALE');
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -100,7 +106,9 @@ export const ProfilePage: React.FC = () => {
   // Tùy chọn tìm kiếm hai chiều (Preferences)
   const [preferredGender, setPreferredGender] = useState<Gender>('ALL');
   const [minAge, setMinAge] = useState<number>(18);
+  const [minAgeInput, setMinAgeInput] = useState<string>('18');
   const [maxAge, setMaxAge] = useState<number>(30);
+  const [maxAgeInput, setMaxAgeInput] = useState<string>('30');
   const [relationshipGoal, setRelationshipGoal] = useState<RelationshipGoal>('SERIOUS_DATING');
 
   // Bảng hỏi tương thích (Questionnaire Answers)
@@ -136,6 +144,7 @@ export const ProfilePage: React.FC = () => {
       const p = extendedProfileQuery.data;
       setDisplayName(p.displayName);
       setAge(p.age);
+      setAgeInput(String(p.age));
       setGender(p.gender === 'ALL' ? 'OTHER' : p.gender);
       setBio(p.bio || '');
       setAvatarUrl(p.avatarUrl || '');
@@ -143,8 +152,12 @@ export const ProfilePage: React.FC = () => {
 
       if (p.preferences) {
         setPreferredGender(p.preferences.preferredGender || 'ALL');
-        setMinAge(p.preferences.minAge ?? 18);
-        setMaxAge(p.preferences.maxAge ?? 35);
+        const lo = p.preferences.minAge ?? 18;
+        const hi = p.preferences.maxAge ?? 35;
+        setMinAge(lo);
+        setMinAgeInput(String(lo));
+        setMaxAge(hi);
+        setMaxAgeInput(String(hi));
         setRelationshipGoal(p.preferences.relationshipGoal || 'SERIOUS_DATING');
       }
 
@@ -176,7 +189,7 @@ export const ProfilePage: React.FC = () => {
           interestedIn: updated.preferences.preferredGender,
           bio: updated.bio,
           avatarUrl: updated.avatarUrl,
-          interests: updated.selectedInterests.map((i) => i.nameVi),
+          interests: updated.interestCodes,
         });
       }
 
@@ -200,6 +213,28 @@ export const ProfilePage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['blocked-users'] });
       queryClient.invalidateQueries({ queryKey: ['discovery-suggestions'] });
       queryClient.invalidateQueries({ queryKey: ['daily-recommendations'] });
+    },
+    onError: (err) => {
+      setBanner({
+        text: extractApiErrorMessage(err, 'Không thể bỏ chặn người dùng'),
+        isError: true,
+      });
+    },
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: deleteMyAccountApi,
+    onSuccess: () => {
+      clearSession();
+      resetP2PState();
+      queryClient.clear();
+      navigate('/login', { replace: true });
+    },
+    onError: (err) => {
+      setBanner({
+        text: extractApiErrorMessage(err, 'Không thể xóa tài khoản lúc này'),
+        isError: true,
+      });
     },
   });
 
@@ -255,21 +290,34 @@ export const ProfilePage: React.FC = () => {
     e.preventDefault();
     setBanner(null);
 
+    const parsedAge = Number(ageInput);
+    const parsedMinAge = Number(minAgeInput);
+    const parsedMaxAge = Number(maxAgeInput);
+
     if (!displayName.trim()) {
       setBanner({ text: 'Vui lòng nhập tên hiển thị của bạn', isError: true });
       return;
     }
-    if (age < 18 || age > 99) {
-      setBanner({ text: 'Độ tuổi phải từ 18 đến 99', isError: true });
+    if (!Number.isInteger(parsedAge) || parsedAge < 18 || parsedAge > 99) {
+      setBanner({ text: 'Độ tuổi phải là số nguyên từ 18 đến 99', isError: true });
       return;
     }
-    if (minAge < 18 || maxAge > 99 || minAge > maxAge) {
+    if (
+      !Number.isInteger(parsedMinAge) ||
+      !Number.isInteger(parsedMaxAge) ||
+      parsedMinAge < 18 ||
+      parsedMaxAge > 99 ||
+      parsedMinAge > parsedMaxAge
+    ) {
       setBanner({
-        text: 'Khoảng tuổi tìm kiếm không hợp lệ (Tuổi tối thiểu phải nhỏ hơn hoặc bằng Tuổi tối đa)',
+        text: 'Khoảng tuổi tìm kiếm không hợp lệ (18–99 và Tuổi tối thiểu ≤ Tuổi tối đa)',
         isError: true,
       });
       return;
     }
+    setAge(parsedAge);
+    setMinAge(parsedMinAge);
+    setMaxAge(parsedMaxAge);
 
     const questionnaireAnswers: QuestionAnswerDto[] = Object.entries(answersByCode).map(
       ([questionCode, item]) => ({
@@ -280,16 +328,16 @@ export const ProfilePage: React.FC = () => {
     );
 
     const payload: UpdateExtendedProfileRequest = {
-      displayName: displayName.trim(),
-      age,
+      displayName: displayName.trim().slice(0, 80),
+      age: parsedAge,
       gender,
-      bio: bio.trim(),
-      avatarUrl: avatarUrl.trim(),
+      bio: bio.trim().slice(0, 500),
+      avatarUrl: avatarUrl.trim().slice(0, 300),
       interestCodes: selectedCodes,
       preferences: {
         preferredGender,
-        minAge,
-        maxAge,
+        minAge: parsedMinAge,
+        maxAge: parsedMaxAge,
         relationshipGoal,
       },
       questionnaireAnswers,
@@ -327,6 +375,44 @@ export const ProfilePage: React.FC = () => {
     catalogGoals.find((g) => g.code === relationshipGoal)?.labelVi ||
     DEFAULT_GOALS.find((g) => g.code === relationshipGoal)?.labelVi ||
     'Hẹn hò nghiêm túc';
+
+  if (extendedProfileQuery.isLoading || catalogQuery.isLoading) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="bg-surface-container-lowest rounded-3xl p-10 shadow-editorial-card border border-outline-variant/30 animate-pulse space-y-4">
+          <div className="h-8 w-64 bg-surface-container-high rounded-full" />
+          <div className="h-4 w-full bg-surface-container rounded-full" />
+          <div className="h-48 w-full bg-surface-container-low rounded-3xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (extendedProfileQuery.isError || catalogQuery.isError) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="bg-surface-container-lowest rounded-3xl p-8 shadow-editorial-card border border-error/30 text-center space-y-4">
+          <span className="material-symbols-outlined text-[42px] text-error">cloud_off</span>
+          <h2 className="font-headline-sm text-headline-sm text-on-surface">
+            Không thể tải dữ liệu hồ sơ mở rộng
+          </h2>
+          <p className="font-body-md text-body-md text-on-surface-variant">
+            {extractApiErrorMessage(extendedProfileQuery.error || catalogQuery.error)}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              extendedProfileQuery.refetch();
+              catalogQuery.refetch();
+            }}
+            className="px-6 py-2.5 rounded-full bg-primary-container text-on-primary-container font-label-md text-label-md"
+          >
+            Thử tải lại
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const circleCircumference = 339.29;
   const circleOffset = circleCircumference * (1 - Math.max(0, Math.min(100, completionPct)) / 100);
@@ -1006,6 +1092,7 @@ export const ProfilePage: React.FC = () => {
                       id="prof-displayName"
                       type="text"
                       required
+                      maxLength={80}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       className="w-full bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/35"
@@ -1024,8 +1111,14 @@ export const ProfilePage: React.FC = () => {
                       type="number"
                       min={18}
                       max={99}
-                      value={age}
-                      onChange={(e) => setAge(Number(e.target.value) || 18)}
+                      value={ageInput}
+                      onChange={(e) => {
+                        setAgeInput(e.target.value);
+                        const parsed = Number(e.target.value);
+                        if (!Number.isNaN(parsed) && parsed >= 18 && parsed <= 99) {
+                          setAge(parsed);
+                        }
+                      }}
                       className="w-full bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/35"
                     />
                   </div>
@@ -1081,6 +1174,7 @@ export const ProfilePage: React.FC = () => {
                   <textarea
                     id="prof-bio"
                     rows={3}
+                    maxLength={500}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="Chia sẻ đôi nét về tính cách, sở thích hoặc điều bạn trân trọng..."
@@ -1113,6 +1207,7 @@ export const ProfilePage: React.FC = () => {
                   <input
                     id="prof-avatarUrl"
                     type="text"
+                    maxLength={300}
                     value={avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
                     placeholder="Dán URL hình ảnh hoặc để trống để hiển thị chữ cái đầu"
@@ -1170,8 +1265,14 @@ export const ProfilePage: React.FC = () => {
                       type="number"
                       min={18}
                       max={99}
-                      value={minAge}
-                      onChange={(e) => setMinAge(Number(e.target.value) || 18)}
+                      value={minAgeInput}
+                      onChange={(e) => {
+                        setMinAgeInput(e.target.value);
+                        const parsed = Number(e.target.value);
+                        if (!Number.isNaN(parsed) && parsed >= 18 && parsed <= 99) {
+                          setMinAge(parsed);
+                        }
+                      }}
                       className="w-full bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/35"
                     />
                   </div>
@@ -1188,8 +1289,14 @@ export const ProfilePage: React.FC = () => {
                       type="number"
                       min={18}
                       max={99}
-                      value={maxAge}
-                      onChange={(e) => setMaxAge(Number(e.target.value) || 35)}
+                      value={maxAgeInput}
+                      onChange={(e) => {
+                        setMaxAgeInput(e.target.value);
+                        const parsed = Number(e.target.value);
+                        if (!Number.isNaN(parsed) && parsed >= 18 && parsed <= 99) {
+                          setMaxAge(parsed);
+                        }
+                      }}
                       className="w-full bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-3 font-body-md text-body-md text-on-surface focus:outline-none focus:ring-2 focus:ring-primary-container/35"
                     />
                   </div>
@@ -1302,6 +1409,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="flex gap-2 pt-1">
                   <input
                     type="text"
+                    maxLength={40}
                     value={customInterestInput}
                     onChange={(e) => setCustomInterestInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1445,6 +1553,54 @@ export const ProfilePage: React.FC = () => {
               </div>
             </form>
           )}
+
+          {/* Vùng nguy hiểm: Xóa vĩnh viễn tài khoản */}
+          <section className="bg-error-container/25 rounded-3xl p-6 border border-error/30 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-headline-sm text-headline-sm text-error flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-[20px]">warning</span>
+                  <span>Vùng nguy hiểm — Xóa tài khoản</span>
+                </h3>
+                <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+                  Xóa vĩnh viễn hồ sơ, lượt ghép đôi, lịch sử tin nhắn và toàn bộ tệp ảnh đính kèm trên máy chủ.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConfirmText('');
+                  setDeleteModalOpen((v) => !v);
+                }}
+                className="px-4 py-2 rounded-full bg-error text-on-error font-label-md text-label-md shadow-sm"
+              >
+                Xóa tài khoản
+              </button>
+            </div>
+
+            {deleteModalOpen && (
+              <div className="pt-3 border-t border-error/25 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder='Nhập chữ "XOA" để xác nhận xóa vĩnh viễn'
+                  className="flex-1 bg-surface-container-lowest border border-error/40 rounded-full px-4 py-2 font-body-sm text-body-sm text-on-surface focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={
+                    deleteConfirmText.trim().toUpperCase() !== 'XOA' ||
+                    deleteAccountMutation.isPending
+                  }
+                  onClick={() => deleteAccountMutation.mutate()}
+                  className="px-5 py-2 rounded-full bg-error text-on-error font-label-md text-label-md disabled:opacity-45"
+                >
+                  {deleteAccountMutation.isPending ? 'Đang xóa...' : 'Xác nhận xóa vĩnh viễn'}
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       </div>
     </div>

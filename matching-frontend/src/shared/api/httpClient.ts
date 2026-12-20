@@ -12,7 +12,7 @@ export function registerUnauthorizedHandler(handler: () => void) {
 }
 
 export const httpClient = axios.create({
-  timeout: 12000,
+  timeout: 65000,
 });
 
 httpClient.interceptors.request.use((config) => {
@@ -40,6 +40,9 @@ httpClient.interceptors.response.use(
 
 export function extractApiErrorMessage(err: unknown, fallback = 'Đã xảy ra lỗi khi kết nối máy chủ'): string {
   if (axios.isAxiosError(err)) {
+    if (err.code === 'ECONNABORTED' || err.message?.toLowerCase().includes('timeout')) {
+      return 'Máy chủ Cloud đang thức dậy sau thời gian nghỉ, vui lòng thử lại sau vài giây.';
+    }
     const data = err.response?.data as ApiErrorResponse | undefined;
     if (data?.message) {
       return data.message;
