@@ -182,3 +182,6 @@ app:
       chat-reply-delay-max-ms: ${APP_DEMO_SIMULATION_CHAT_DELAY_MAX_MS:3000}
       chat-max-auto-replies-per-conversation: ${APP_DEMO_SIMULATION_MAX_REPLIES:6}
       refresh-pending-daily-picks-on-boot: ${APP_DEMO_SIMULATION_REFRESH_PICKS:true}
+  avatar:
+    upgrade-legacy-on-startup: ${APP_AVATAR_UPGRADE_LEGACY:true}
+    force-replace-all-non-local: ${APP_AVATAR_FORCE_REPLACE_ALL:false}

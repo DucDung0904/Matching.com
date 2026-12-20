@@ -184,6 +184,7 @@ public class DemoUserSimulationService {
                     newlyCreatedCount++;
                 } else {
                     userId = existingOpt.get().getId();
+                    syncExistingPersonaAvatarIfNeeded(userId, spec.avatarUrl());
                 }
 
                 boolean needsExtendedSync = createdNow
@@ -851,6 +852,29 @@ public class DemoUserSimulationService {
                 s.getLastOnlineAt(), s.getResponseRate(), s.getProfileCompletion(), s.getUserCreatedAt(),
                 true
         );
+    }
+
+    private void syncExistingPersonaAvatarIfNeeded(Long userId, String targetAvatarUrl) {
+        if (userId == null || targetAvatarUrl == null || targetAvatarUrl.isBlank()) {
+            return;
+        }
+        try {
+            List<String> currentUrls = jdbcTemplate.query(
+                    "SELECT avatar_url FROM profiles WHERE user_id = ?",
+                    (rs, rowNum) -> rs.getString("avatar_url"),
+                    userId
+            );
+            String current = currentUrls.isEmpty() ? null : currentUrls.get(0);
+            if (!Objects.equals(current, targetAvatarUrl)) {
+                jdbcTemplate.update(
+                        "UPDATE profiles SET avatar_url = ?, updated_at = NOW() WHERE user_id = ?",
+                        targetAvatarUrl,
+                        userId
+                );
+            }
+        } catch (Exception ex) {
+            log.warn("[DemoSimulation] Không thể đồng bộ avatar mới cho persona userId={}: {}", userId, ex.getMessage());
+        }
     }
 
     private String normalizeDomain(String rawDomain) {

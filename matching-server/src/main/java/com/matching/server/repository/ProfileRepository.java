@@ -17,4 +17,7 @@ public interface ProfileRepository extends JpaRepository<Profile, Long> {
 
     @Query("SELECT p FROM Profile p JOIN FETCH p.user WHERE p.user.id = :userId")
     Optional<Profile> findByUserIdWithUser(@org.springframework.data.repository.query.Param("userId") Long userId);
+
+    @Query("SELECT p FROM Profile p JOIN FETCH p.user")
+    List<Profile> findAllWithUser();
 }

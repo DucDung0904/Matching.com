@@ -49,7 +49,7 @@ public class DataSeeder implements CommandLineRunner {
                                 Gender.ALL,
                                 "Sinh viên CNTT thích Lập trình mạng, P2P Socket, Cà phê và Nhiếp ảnh.",
                                 "Coding,Coffee,Photography,Music,Travel",
-                                "https://api.dicebear.com/7.x/adventurer/svg?seed=MinhKhoa"));
+                                DefaultAvatarCatalog.findPinnedDemoAvatar("minh_khoa").orElseThrow()));
 
                 matchingAppService.register(new AuthDtos.RegisterRequest(
                                 "lan_anh",
@@ -61,7 +61,7 @@ public class DataSeeder implements CommandLineRunner {
                                 Gender.ALL,
                                 "Thích nghe Indie, du lịch Đà Lạt, uống cà phê sáng và tìm hiểu công nghệ.",
                                 "Music,Travel,Coffee,Photography,Art",
-                                "https://api.dicebear.com/7.x/adventurer/svg?seed=LanAnh"));
+                                DefaultAvatarCatalog.findPinnedDemoAvatar("lan_anh").orElseThrow()));
 
                 matchingAppService.register(new AuthDtos.RegisterRequest(
                                 "thao_vy",
@@ -73,7 +73,7 @@ public class DataSeeder implements CommandLineRunner {
                                 Gender.ALL,
                                 "Yêu mèo, thích đọc sách, nấu ăn và dạo phố cuối tuần.",
                                 "Books,Cooking,Cats,Music,Movie",
-                                "https://api.dicebear.com/7.x/adventurer/svg?seed=ThaoVy"));
+                                DefaultAvatarCatalog.findPinnedDemoAvatar("thao_vy").orElseThrow()));
 
                 matchingAppService.register(new AuthDtos.RegisterRequest(
                                 "hoang_nam",
@@ -85,7 +85,7 @@ public class DataSeeder implements CommandLineRunner {
                                 Gender.ALL,
                                 "Đam mê cầu lông, chạy bộ, lập trình hệ thống phân tán và acoustic guitar.",
                                 "Coding,Badminton,Guitar,Music,Travel",
-                                "https://api.dicebear.com/7.x/adventurer/svg?seed=HoangNam"));
+                                DefaultAvatarCatalog.findPinnedDemoAvatar("hoang_nam").orElseThrow()));
 
                 log.info("[DataSeeder] Đã tạo sẵn tài khoản demo: minh_khoa / 123456 (Laptop) và lan_anh / 123456 (Điện thoại)");
         }

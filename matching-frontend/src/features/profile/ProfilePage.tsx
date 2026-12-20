@@ -18,6 +18,12 @@ import { useAuthStore } from '../auth/authStore';
 import { useP2PStore } from '../chat/p2pStore';
 import { deleteMyAccountApi } from '../chat/chatHistoryApi';
 import { AvatarFrame } from '../../shared/ui/AvatarFrame';
+import {
+  AVATAR_CATEGORY_TABS,
+  AVATAR_PRESETS,
+  AvatarCategory,
+  pickRandomAvatarPreset,
+} from '../../shared/config/avatarPresets';
 import { extractApiErrorMessage } from '../../shared/api/httpClient';
 
 type ProfileTab = 'showcase' | 'edit';
@@ -100,6 +106,7 @@ export const ProfilePage: React.FC = () => {
   const [gender, setGender] = useState<Gender>('MALE');
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [avatarFilter, setAvatarFilter] = useState<'all' | AvatarCategory>('all');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [customInterestInput, setCustomInterestInput] = useState('');
 
@@ -1183,34 +1190,82 @@ export const ProfilePage: React.FC = () => {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <label
                       htmlFor="prof-avatarUrl"
                       className="font-label-md text-label-md text-on-surface"
                     >
-                      Đường dẫn ảnh đại diện (URL)
+                      Ảnh đại diện (Đời thực / Khung cảnh / Anime)
                     </label>
                     <button
                       type="button"
                       onClick={() =>
-                        setAvatarUrl(
-                          `https://api.dicebear.com/9.x/notionists/svg?seed=${encodeURIComponent(
-                            displayName || currentUser?.username || 'matching'
-                          )}`
-                        )
+                        setAvatarUrl(pickRandomAvatarPreset(avatarUrl, avatarFilter).url)
                       }
-                      className="font-label-sm text-[11px] text-primary-container dark:text-secondary hover:underline"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-container/12 dark:bg-primary/15 text-primary-container dark:text-primary font-label-sm text-[11px] font-semibold hover:bg-primary-container/20 transition-colors"
                     >
-                      Tạo avatar minh họa tự động
+                      <span className="material-symbols-outlined text-[15px]">shuffle</span>
+                      <span>Chọn ngẫu nhiên</span>
                     </button>
                   </div>
+
+                  {/* Bộ lọc nhóm ảnh mẫu */}
+                  <div className="flex flex-wrap gap-1.5 mb-2.5">
+                    {AVATAR_CATEGORY_TABS.map((tab) => {
+                      const active = avatarFilter === tab.key;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => setAvatarFilter(tab.key)}
+                          className={`px-3 py-1 rounded-full font-label-sm text-[11px] transition-all border ${
+                            active
+                              ? 'bg-primary-container text-on-primary-container border-primary-container shadow-sm'
+                              : 'bg-surface-container-low dark:bg-surface-container text-on-surface-variant border-outline-variant/40 hover:border-primary-container/50'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Lưới thumbnail ảnh mẫu nhanh */}
+                  <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-2.5 max-h-56 overflow-y-auto p-1.5 mb-3 rounded-2xl bg-surface-container-low/70 dark:bg-surface-container/60 border border-outline-variant/30">
+                    {AVATAR_PRESETS.filter(
+                      (item) => avatarFilter === 'all' || item.category === avatarFilter
+                    ).map((preset) => {
+                      const selected = avatarUrl.trim() === preset.url;
+                      return (
+                        <button
+                          key={preset.url}
+                          type="button"
+                          title={preset.label}
+                          onClick={() => setAvatarUrl(preset.url)}
+                          className={`relative aspect-square rounded-2xl overflow-hidden bg-surface-container-high transition-all focus:outline-none ${
+                            selected
+                              ? 'ring-2 ring-primary-container ring-offset-2 ring-offset-surface-container-lowest scale-[1.03]'
+                              : 'opacity-85 hover:opacity-100 hover:scale-[1.02]'
+                          }`}
+                        >
+                          <img
+                            src={preset.url}
+                            alt={preset.label}
+                            loading="lazy"
+                            className="w-full h-full object-cover object-top"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <input
                     id="prof-avatarUrl"
                     type="text"
                     maxLength={300}
                     value={avatarUrl}
                     onChange={(e) => setAvatarUrl(e.target.value)}
-                    placeholder="Dán URL hình ảnh hoặc để trống để hiển thị chữ cái đầu"
+                    placeholder="Hoặc dán đường dẫn ảnh (https://...) của riêng bạn"
                     className="w-full bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-3 font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/35"
                   />
                 </div>

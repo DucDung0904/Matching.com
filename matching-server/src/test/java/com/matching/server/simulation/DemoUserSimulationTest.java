@@ -7,6 +7,7 @@ import com.matching.server.chat.ChatDtos.ConversationSummaryDto;
 import com.matching.server.chat.ChatDtos.KeysetHistoryResponse;
 import com.matching.server.chat.ChatDtos.SyncMessageItem;
 import com.matching.server.chat.ChatHistoryAndSyncService;
+import com.matching.server.config.DefaultAvatarCatalog;
 import com.matching.server.config.DemoSimulationProperties;
 import com.matching.server.dto.AuthDtos;
 import com.matching.server.dto.DailyRecommendationDtos.DailyPickCardDto;
@@ -133,6 +134,7 @@ class DemoUserSimulationTest {
         int femaleCount = 0;
         Set<String> coveredInterests = new LinkedHashSet<>();
         Set<RelationshipGoal> coveredGoals = new LinkedHashSet<>();
+        Set<String> personaAvatars = new LinkedHashSet<>();
 
         LoadedPopulationBundle bundle = snapshotLoader.loadPopulationBundle(Set.of(), Map.of());
         for (User u : simUsers) {
@@ -142,6 +144,12 @@ class DemoUserSimulationTest {
             assertTrue(peerRegistryService.hasActiveWebSession(u.getId()), "Thiếu web session cho " + u.getUsername());
             assertEquals(5, snap.getQuestionnaireAnswers().size(), "Phải đủ 5 câu trả lời bảng hỏi");
             assertEquals(1.0, snap.getProfileCompletion(), 0.01, "Độ hoàn thiện hồ sơ phải đạt 100%");
+            assertNotNull(snap.getAvatarUrl(), "Thiếu avatar cho persona " + u.getUsername());
+            assertTrue(snap.getAvatarUrl().startsWith("/avatars/") && snap.getAvatarUrl().endsWith(".jpg"),
+                    "Avatar phải là ảnh tĩnh /avatars/*.jpg: " + snap.getAvatarUrl());
+            assertFalse(snap.getAvatarUrl().toLowerCase(Locale.ROOT).contains("dicebear"),
+                    "Không được dùng DiceBear: " + snap.getAvatarUrl());
+            personaAvatars.add(snap.getAvatarUrl());
 
             if (snap.getGender() == Gender.MALE) maleCount++;
             else if (snap.getGender() == Gender.FEMALE) femaleCount++;
@@ -154,6 +162,7 @@ class DemoUserSimulationTest {
         assertEquals(12, femaleCount, "Phải có đúng 12 Nữ");
         assertEquals(20, coveredInterests.size(), "24 persona phải phủ kín cả 20 sở thích chuẩn: " + coveredInterests);
         assertEquals(4, coveredGoals.size(), "Phải phủ kín 4 mục tiêu mối quan hệ");
+        assertEquals(24, personaAvatars.size(), "24 persona phải sở hữu 24 avatar riêng biệt");
     }
 
     @Test
@@ -445,7 +454,7 @@ class DemoUserSimulationTest {
                 age,
                 gender,
                 bio,
-                "https://api.dicebear.com/7.x/adventurer/svg?seed=" + username,
+                DefaultAvatarCatalog.pickAvatarForUser(reg.userId(), username, gender),
                 interests,
                 new PreferenceDto(preferredGender, 18, 35, goal),
                 answerDtos

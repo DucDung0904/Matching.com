@@ -2,6 +2,7 @@ package com.matching.server.service;
 
 import com.matching.server.chat.ChatExceptions.ChatForbiddenException;
 import com.matching.server.chat.ChatHistoryAndSyncService;
+import com.matching.server.config.DefaultAvatarCatalog;
 import com.matching.server.dto.*;
 import com.matching.server.entity.*;
 import com.matching.server.event.SimulationInteractionEvents.UserSwipedEvent;
@@ -111,7 +112,7 @@ public class MatchingAppService {
         profile.setInterests(req.interests() != null && !req.interests().isBlank() ? req.interests().trim() : "");
         profile.setAvatarUrl(req.avatarUrl() != null && !req.avatarUrl().isBlank()
                 ? req.avatarUrl().trim()
-                : "https://api.dicebear.com/7.x/adventurer/svg?seed=" + user.getUsername());
+                : DefaultAvatarCatalog.pickAvatarForUser(user.getId(), user.getUsername(), profile.getGender()));
         profile = profileRepository.save(profile);
         profileExtendedService.ensureUserExtendedRecordsInitialized(profile);
 

@@ -56,7 +56,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 5, 2, 4},
                     new int[]{2, 2, 3, 2, 2},
                     0.88,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=BaoTram22"
+                    "/avatars/girl_01.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_minh_thu",
@@ -72,7 +72,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 4, 4, 3, 4},
                     new int[]{2, 3, 2, 2, 2},
                     0.85,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=MinhThu24"
+                    "/avatars/girl_02.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_khanh_linh",
@@ -88,7 +88,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 4, 2, 3},
                     new int[]{1, 2, 3, 1, 2},
                     0.79,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=KhanhLinh23"
+                    "/avatars/anime_f_01.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_ha_my",
@@ -104,7 +104,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 4, 1, 3, 2},
                     new int[]{2, 2, 2, 2, 1},
                     0.84,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=HaMy21"
+                    "/avatars/girl_03.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_thuc_anh",
@@ -120,7 +120,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 2, 2, 3},
                     new int[]{2, 2, 1, 2, 3},
                     0.81,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=ThucAnh25"
+                    "/avatars/scene_01.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_gia_han",
@@ -136,7 +136,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 3, 4, 4, 4},
                     new int[]{3, 2, 2, 2, 2},
                     0.91,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=GiaHan23"
+                    "/avatars/girl_04.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_phuong_thao",
@@ -152,7 +152,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 4, 3, 5, 4},
                     new int[]{3, 1, 2, 3, 2},
                     0.86,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=PhuongThao26"
+                    "/avatars/scene_02.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_quynh_nhu",
@@ -168,7 +168,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 4, 3, 4, 5},
                     new int[]{2, 2, 2, 3, 2},
                     0.77,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=QuynhNhu22"
+                    "/avatars/girl_05.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_ngoc_diep",
@@ -184,7 +184,7 @@ public final class DemoPersonaCatalog {
                     new int[]{1, 2, 3, 1, 3},
                     new int[]{3, 2, 2, 3, 2},
                     0.89,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=NgocDiep24"
+                    "/avatars/life_01.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_tuong_vy",
@@ -200,7 +200,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 2, 4, 1, 2},
                     new int[]{3, 2, 2, 3, 2},
                     0.74,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=TuongVy27"
+                    "/avatars/anime_f_02.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_diem_quynh",
@@ -216,7 +216,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 5, 2, 5, 3},
                     new int[]{2, 3, 1, 3, 2},
                     0.92,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=DiemQuynh20"
+                    "/avatars/girl_06.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_yen_nhi",
@@ -232,7 +232,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 4, 3, 4, 4},
                     new int[]{2, 2, 2, 3, 2},
                     0.68,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=YenNhi25"
+                    "/avatars/girl_07.jpg"
             ),
 
             // ======================= 12 NAM (MALE) =======================
@@ -250,7 +250,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 3, 5, 2, 4},
                     new int[]{2, 2, 3, 2, 2},
                     0.87,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=GiaHuy24"
+                    "/avatars/boy_01.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_tuan_kiet",
@@ -266,7 +266,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 3, 4, 2, 4},
                     new int[]{2, 2, 3, 1, 2},
                     0.83,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=TuanKiet26"
+                    "/avatars/anime_m_01.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_nhat_minh",
@@ -282,7 +282,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 4, 4, 3, 3},
                     new int[]{1, 2, 2, 2, 2},
                     0.72,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=NhatMinh21"
+                    "/avatars/anime_m_02.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_quoc_bao",
@@ -298,7 +298,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 3, 2, 2, 3},
                     new int[]{2, 2, 1, 2, 2},
                     0.89,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=QuocBao25"
+                    "/avatars/boy_02.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_hai_dang",
@@ -314,7 +314,7 @@ public final class DemoPersonaCatalog {
                     new int[]{3, 4, 1, 3, 2},
                     new int[]{2, 3, 2, 2, 1},
                     0.78,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=HaiDang22"
+                    "/avatars/scene_03.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_tien_dat",
@@ -330,7 +330,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 3, 4, 4, 5},
                     new int[]{3, 2, 2, 2, 3},
                     0.90,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=TienDat27"
+                    "/avatars/boy_03.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_thanh_phong",
@@ -346,7 +346,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 4, 3, 5, 4},
                     new int[]{3, 2, 2, 3, 2},
                     0.82,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=ThanhPhong24"
+                    "/avatars/boy_04.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_duc_anh",
@@ -362,7 +362,7 @@ public final class DemoPersonaCatalog {
                     new int[]{1, 2, 4, 1, 3},
                     new int[]{3, 2, 2, 3, 2},
                     0.86,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=DucAnh28"
+                    "/avatars/boy_05.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_tri_dung",
@@ -378,7 +378,7 @@ public final class DemoPersonaCatalog {
                     new int[]{2, 2, 3, 2, 2},
                     new int[]{3, 2, 2, 3, 2},
                     0.80,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=TriDung23"
+                    "/avatars/life_02.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_minh_quan",
@@ -394,7 +394,7 @@ public final class DemoPersonaCatalog {
                     new int[]{1, 3, 4, 1, 3},
                     new int[]{2, 2, 3, 2, 3},
                     0.65,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=MinhQuan30"
+                    "/avatars/scene_04.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_hoang_phuc",
@@ -410,7 +410,7 @@ public final class DemoPersonaCatalog {
                     new int[]{4, 5, 2, 5, 3},
                     new int[]{2, 3, 1, 3, 2},
                     0.93,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=HoangPhuc23"
+                    "/avatars/anime_m_03.jpg"
             ),
             new DemoPersonaSpec(
                     "sim_trung_kien",
@@ -426,7 +426,7 @@ public final class DemoPersonaCatalog {
                     new int[]{5, 4, 2, 4, 4},
                     new int[]{2, 2, 1, 3, 2},
                     0.76,
-                    "https://api.dicebear.com/7.x/adventurer/svg?seed=TrungKien26"
+                    "/avatars/boy_06.jpg"
             )
     );
 

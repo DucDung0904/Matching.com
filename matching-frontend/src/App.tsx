@@ -18,6 +18,7 @@ import { MessagesPage } from './features/chat/MessagesPage';
 import { ProfilePage } from './features/profile/ProfilePage';
 import { MatchModal } from './features/matches/MatchModal';
 import { getMyMatchesApi } from './features/matches/matchesApi';
+import { getMyProfileApi } from './features/profile/profileApi';
 import { createStompClient } from './shared/api/stompClient';
 import { PeerAgentClient } from './shared/api/peerAgentClient';
 import { registerUnauthorizedHandler } from './shared/api/httpClient';
@@ -42,6 +43,7 @@ export default function App() {
 
   const user = useAuthStore((s) => s.user);
   const clearSession = useAuthStore((s) => s.clearSession);
+  const updateLocalProfile = useAuthStore((s) => s.updateLocalProfile);
 
   const stompConnected = useP2PStore((s) => s.stompConnected);
   const agentConnected = useP2PStore((s) => s.agentConnected);
@@ -106,6 +108,27 @@ export default function App() {
       navigate('/login', { replace: true });
     });
   }, [clearSession, resetP2PState, queryClient, navigate]);
+
+  useEffect(() => {
+    if (!user?.userId) return;
+    let cancelled = false;
+    getMyProfileApi()
+      .then((fresh) => {
+        if (cancelled) return;
+        const current = useAuthStore.getState().user?.profile;
+        if (
+          !current ||
+          fresh.avatarUrl !== current.avatarUrl ||
+          fresh.displayName !== current.displayName
+        ) {
+          updateLocalProfile(fresh);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.userId, updateLocalProfile]);
 
   useEffect(() => {
     if (!user) return;
