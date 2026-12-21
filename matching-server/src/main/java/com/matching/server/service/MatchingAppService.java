@@ -110,9 +110,12 @@ public class MatchingAppService {
         profile.setInterestedIn(req.interestedIn() != null ? req.interestedIn() : Gender.ALL);
         profile.setBio(req.bio() != null && !req.bio().isBlank() ? req.bio().trim() : "");
         profile.setInterests(req.interests() != null && !req.interests().isBlank() ? req.interests().trim() : "");
-        profile.setAvatarUrl(req.avatarUrl() != null && !req.avatarUrl().isBlank()
+        String resolvedAvatar = req.avatarUrl() != null && !req.avatarUrl().isBlank()
                 ? req.avatarUrl().trim()
-                : DefaultAvatarCatalog.pickAvatarForUser(user.getId(), user.getUsername(), profile.getGender()));
+                : DefaultAvatarCatalog.pickAvatarForUser(user.getId(), user.getUsername(), profile.getGender());
+        profile.setAvatarUrl(resolvedAvatar);
+        profile.setPhotoUrlList(DefaultAvatarCatalog.pickGalleryForUser(
+                user.getId(), user.getUsername(), profile.getGender(), resolvedAvatar));
         profile = profileRepository.save(profile);
         profileExtendedService.ensureUserExtendedRecordsInitialized(profile);
 
@@ -453,7 +456,8 @@ public class MatchingAppService {
                 profile.getAvatarUrl(),
                 100,
                 peerNode,
-                null
+                null,
+                profile.getPhotoUrlList()
         );
     }
 
@@ -480,7 +484,8 @@ public class MatchingAppService {
                 snap.getAvatarUrl(),
                 score,
                 peerNode,
-                breakdown
+                breakdown,
+                snap.getPhotoUrls()
         );
     }
 

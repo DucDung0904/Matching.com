@@ -17,8 +17,27 @@ public record ProfileDto(
     String avatarUrl,
     Integer compatibilityScore,
     PeerNodeDto peerNode,
-    Map<String, Double> compatibilityBreakdown
+    Map<String, Double> compatibilityBreakdown,
+    List<String> photoUrls
 ) {
+    public ProfileDto(
+        Long userId,
+        String username,
+        String displayName,
+        Integer age,
+        Gender gender,
+        Gender interestedIn,
+        String bio,
+        List<String> interests,
+        String avatarUrl,
+        Integer compatibilityScore,
+        PeerNodeDto peerNode,
+        Map<String, Double> compatibilityBreakdown
+    ) {
+        this(userId, username, displayName, age, gender, interestedIn, bio, interests,
+                avatarUrl, compatibilityScore, peerNode, compatibilityBreakdown, List.of());
+    }
+
     public record UpdateProfileRequest(
         @NotBlank(message = "Tên hiển thị không được để trống")
         @Size(max = 80)

@@ -75,8 +75,31 @@ public class ExtendedProfileDtos {
             int profileCompletionPercent,
             List<String> missingCompletionHints,
             Double responseRate,
-            LocalDateTime lastOnlineAt
-    ) {}
+            LocalDateTime lastOnlineAt,
+            List<String> photoUrls
+    ) {
+        public ExtendedProfileDto(
+                Long userId,
+                String username,
+                String displayName,
+                Integer age,
+                Gender gender,
+                String bio,
+                String avatarUrl,
+                List<String> interestCodes,
+                List<InterestItemDto> selectedInterests,
+                PreferenceDto preferences,
+                List<QuestionAnswerDto> questionnaireAnswers,
+                int profileCompletionPercent,
+                List<String> missingCompletionHints,
+                Double responseRate,
+                LocalDateTime lastOnlineAt
+        ) {
+            this(userId, username, displayName, age, gender, bio, avatarUrl, interestCodes,
+                    selectedInterests, preferences, questionnaireAnswers, profileCompletionPercent,
+                    missingCompletionHints, responseRate, lastOnlineAt, List.of());
+        }
+    }
 
     public record UpdateExtendedProfileRequest(
             @NotBlank(message = "Tên hiển thị không được để trống")
@@ -104,8 +127,24 @@ public class ExtendedProfileDtos {
             PreferenceDto preferences,
 
             @NotNull @Valid
-            List<QuestionAnswerDto> questionnaireAnswers
-    ) {}
+            List<QuestionAnswerDto> questionnaireAnswers,
+
+            @Size(max = 6, message = "Tối đa 6 hình ảnh trong album hồ sơ")
+            List<@Size(max = 300, message = "Mỗi đường dẫn ảnh tối đa 300 ký tự") String> photoUrls
+    ) {
+        public UpdateExtendedProfileRequest(
+                String displayName,
+                Integer age,
+                Gender gender,
+                String bio,
+                String avatarUrl,
+                List<String> interestCodes,
+                PreferenceDto preferences,
+                List<QuestionAnswerDto> questionnaireAnswers
+        ) {
+            this(displayName, age, gender, bio, avatarUrl, interestCodes, preferences, questionnaireAnswers, null);
+        }
+    }
 
     public record SafetyActionRequest(
             @NotNull(message = "Thiếu targetUserId")

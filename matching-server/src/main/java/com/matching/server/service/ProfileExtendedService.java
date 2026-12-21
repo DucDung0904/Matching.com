@@ -207,6 +207,9 @@ public class ProfileExtendedService {
         if (req.avatarUrl() != null) {
             profile.setAvatarUrl(req.avatarUrl().trim());
         }
+        if (req.photoUrls() != null) {
+            profile.setPhotoUrlList(req.photoUrls());
+        }
 
         // 2. Đồng bộ sở thích vào bảng interests & profile_interests
         List<Interest> resolvedInterests = syncUserInterests(userId, req.interestCodes());
@@ -491,7 +494,8 @@ public class ProfileExtendedService {
                 completionPercent,
                 hints,
                 stats.getResponseRate(),
-                stats.getLastOnlineAt()
+                stats.getLastOnlineAt(),
+                profile.getPhotoUrlList()
         );
     }
 

@@ -286,7 +286,7 @@ public class MatchingSnapshotLoader {
                 uid, u.getUsername(), p.getDisplayName(), p.getAge(), p.getGender(),
                 p.getBio(), p.getAvatarUrl(), prefGender, minAge, maxAge, goal,
                 interestNamesVi, qMap, lastOnline, responseRate, completion,
-                u.getCreatedAt(), onlineNow
+                u.getCreatedAt(), onlineNow, p.getPhotoUrlList()
         );
     }
 }

@@ -2,6 +2,10 @@ package com.matching.server.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(name = "profiles")
@@ -41,6 +45,12 @@ public class Profile {
     @Column(length = 300)
     private String avatarUrl;
 
+    /**
+     * Danh sách URL ảnh phụ của hồ sơ, phân tách bởi dấu xuống dòng (\n), tối đa 6 ảnh.
+     */
+    @Column(name = "photo_urls", columnDefinition = "TEXT")
+    private String photoUrls;
+
     @Column(nullable = false)
     private LocalDateTime updatedAt = LocalDateTime.now();
 
@@ -72,6 +82,50 @@ public class Profile {
 
     public String getAvatarUrl() { return avatarUrl; }
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
+
+    public String getPhotoUrls() { return photoUrls; }
+    public void setPhotoUrls(String photoUrls) { this.photoUrls = photoUrls; }
+
+    @Transient
+    public List<String> getPhotoUrlList() {
+        Set<String> ordered = new LinkedHashSet<>();
+        if (avatarUrl != null && !avatarUrl.isBlank()) {
+            ordered.add(avatarUrl.trim());
+        }
+        if (photoUrls != null && !photoUrls.isBlank()) {
+            for (String line : photoUrls.split("\\r?\\n")) {
+                String clean = line.trim();
+                if (!clean.isEmpty() && clean.length() <= 300) {
+                    ordered.add(clean);
+                    if (ordered.size() >= 6) {
+                        break;
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(ordered);
+    }
+
+    @Transient
+    public void setPhotoUrlList(List<String> urls) {
+        if (urls == null || urls.isEmpty()) {
+            this.photoUrls = null;
+            return;
+        }
+        Set<String> unique = new LinkedHashSet<>();
+        String primary = avatarUrl != null ? avatarUrl.trim() : "";
+        for (String raw : urls) {
+            if (raw == null) continue;
+            String clean = raw.trim();
+            if (clean.isEmpty() || clean.length() > 300) continue;
+            if (!primary.isEmpty() && primary.equals(clean)) continue;
+            unique.add(clean);
+            if (unique.size() >= 5) {
+                break;
+            }
+        }
+        this.photoUrls = unique.isEmpty() ? null : String.join("\n", unique);
+    }
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }

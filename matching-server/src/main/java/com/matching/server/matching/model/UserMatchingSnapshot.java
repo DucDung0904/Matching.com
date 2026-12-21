@@ -21,6 +21,7 @@ public class UserMatchingSnapshot {
     private final Gender gender;
     private final String bio;
     private final String avatarUrl;
+    private final List<String> photoUrls;
 
     // Tùy chọn tìm kiếm 2 chiều
     private final Gender preferredGender;
@@ -62,6 +63,32 @@ public class UserMatchingSnapshot {
             LocalDateTime userCreatedAt,
             boolean onlineNow
     ) {
+        this(userId, username, displayName, age, gender, bio, avatarUrl, preferredGender, minAge, maxAge,
+                relationshipGoal, interestNamesViByCode, questionnaireAnswers, lastOnlineAt, responseRate,
+                profileCompletion, userCreatedAt, onlineNow, List.of());
+    }
+
+    public UserMatchingSnapshot(
+            Long userId,
+            String username,
+            String displayName,
+            int age,
+            Gender gender,
+            String bio,
+            String avatarUrl,
+            Gender preferredGender,
+            int minAge,
+            int maxAge,
+            RelationshipGoal relationshipGoal,
+            Map<String, String> interestNamesViByCode,
+            Map<String, QuestionAnswerValue> questionnaireAnswers,
+            LocalDateTime lastOnlineAt,
+            double responseRate,
+            double profileCompletion,
+            LocalDateTime userCreatedAt,
+            boolean onlineNow,
+            List<String> photoUrls
+    ) {
         this.userId = userId;
         this.username = username;
         this.displayName = displayName;
@@ -69,6 +96,9 @@ public class UserMatchingSnapshot {
         this.gender = gender != null ? gender : Gender.OTHER;
         this.bio = bio;
         this.avatarUrl = avatarUrl;
+        this.photoUrls = photoUrls != null && !photoUrls.isEmpty()
+                ? List.copyOf(photoUrls)
+                : (avatarUrl != null && !avatarUrl.isBlank() ? List.of(avatarUrl.trim()) : List.of());
         this.preferredGender = preferredGender != null ? preferredGender : Gender.ALL;
         this.minAge = minAge;
         this.maxAge = maxAge;
@@ -104,6 +134,7 @@ public class UserMatchingSnapshot {
     public Gender getGender() { return gender; }
     public String getBio() { return bio; }
     public String getAvatarUrl() { return avatarUrl; }
+    public List<String> getPhotoUrls() { return photoUrls; }
     public Gender getPreferredGender() { return preferredGender; }
     public int getMinAge() { return minAge; }
     public int getMaxAge() { return maxAge; }

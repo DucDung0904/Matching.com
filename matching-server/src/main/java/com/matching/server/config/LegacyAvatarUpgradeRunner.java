@@ -78,10 +78,20 @@ public class LegacyAvatarUpgradeRunner {
                     boolean wasBlank = current == null || current.isBlank();
                     profile.setAvatarUrl(target);
                     profile.setUpdatedAt(LocalDateTime.now());
+                    if (profile.getPhotoUrls() == null || profile.getPhotoUrls().isBlank()) {
+                        profile.setPhotoUrlList(DefaultAvatarCatalog.pickGalleryForUser(
+                                user.getId(), username, profile.getGender(), target));
+                    }
                     profileRepository.save(profile);
                     if (wasBlank) {
                         profileExtendedService.recalculateAndSaveUserStats(profile);
                     }
+                    updated++;
+                } else if (profile.getPhotoUrls() == null || profile.getPhotoUrls().isBlank()) {
+                    profile.setPhotoUrlList(DefaultAvatarCatalog.pickGalleryForUser(
+                            user.getId(), username, profile.getGender(), profile.getAvatarUrl()));
+                    profile.setUpdatedAt(LocalDateTime.now());
+                    profileRepository.save(profile);
                     updated++;
                 }
             }

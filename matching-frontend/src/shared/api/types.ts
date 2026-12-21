@@ -69,6 +69,7 @@ export interface ExtendedProfileDto {
   missingCompletionHints: string[];
   responseRate: number;
   lastOnlineAt: string;
+  photoUrls?: string[];
 }
 
 export interface UpdateExtendedProfileRequest {
@@ -80,6 +81,7 @@ export interface UpdateExtendedProfileRequest {
   interestCodes: string[];
   preferences: PreferenceDto;
   questionnaireAnswers: QuestionAnswerDto[];
+  photoUrls?: string[];
 }
 
 export interface SafetyActionRequest {
@@ -130,6 +132,7 @@ export interface DailyPickCardDto {
   allInterestsVi: string[];
   online: boolean;
   peerNode: PeerNodeDto | null;
+  photoUrls?: string[];
 }
 
 export interface TodayRecommendationsResponse {
@@ -269,6 +272,7 @@ export interface ProfileDto {
   compatibilityScore: number | null;
   peerNode: PeerNodeDto | null;
   compatibilityBreakdown?: Record<string, number> | null;
+  photoUrls?: string[];
 }
 
 export interface UpdateProfileRequest {

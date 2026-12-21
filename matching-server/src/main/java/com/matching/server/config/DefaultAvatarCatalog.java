@@ -121,4 +121,71 @@ public final class DefaultAvatarCatalog {
     public static boolean isCuratedAvatar(String avatarUrl) {
         return avatarUrl != null && ALL_CURATED_AVATARS.contains(avatarUrl.trim());
     }
+
+    private static final List<String> SCENERY_AND_LIFE_POOL = List.of(
+            "https://w.wallhaven.cc/full/0p/wallhaven-0pogmn.jpg",
+            "https://w.wallhaven.cc/full/nm/wallhaven-nmxme9.jpg",
+            "https://w.wallhaven.cc/full/nr/wallhaven-nr2jgw.jpg",
+            "https://w.wallhaven.cc/full/l8/wallhaven-l82kpr.jpg",
+            "https://w.wallhaven.cc/full/nr/wallhaven-nr7zq0.jpg",
+            "https://w.wallhaven.cc/full/5y/wallhaven-5ym379.jpg",
+            "https://w.wallhaven.cc/full/o3/wallhaven-o3xvyp.jpg",
+            "https://w.wallhaven.cc/full/ey/wallhaven-eyv7xl.jpg"
+    );
+
+    /**
+     * Chọn bộ 3 ảnh phụ thật trực tuyến (1 ảnh cùng nhóm phong cách + 2 ảnh khung cảnh/đời sống)
+     * không trùng nhau và không trùng ảnh đại diện chính để hiển thị trong album hồ sơ.
+     */
+    public static List<String> pickGalleryForUser(Long userId, String username, Gender gender, String primaryAvatarUrl) {
+        List<String> genderPool = gender == Gender.FEMALE
+                ? FEMALE_POOL
+                : (gender == Gender.MALE ? MALE_POOL : GENERAL_POOL);
+        String primary = primaryAvatarUrl != null ? primaryAvatarUrl.trim() : "";
+        String seedBase = (username != null ? username.trim().toLowerCase(Locale.ROOT) : "user")
+                + ":" + (userId != null ? userId : 0L);
+
+        Set<String> gallery = new LinkedHashSet<>();
+
+        int startGender = Math.floorMod((seedBase + ":g").hashCode(), genderPool.size());
+        for (int offset = 0; offset < genderPool.size() && gallery.size() < 1; offset++) {
+            String candidate = genderPool.get((startGender + offset) % genderPool.size());
+            if (!candidate.equals(primary)) {
+                gallery.add(candidate);
+            }
+        }
+
+        int startScene = Math.floorMod((seedBase + ":s").hashCode(), SCENERY_AND_LIFE_POOL.size());
+        for (int offset = 0; offset < SCENERY_AND_LIFE_POOL.size() && gallery.size() < 3; offset++) {
+            String candidate = SCENERY_AND_LIFE_POOL.get((startScene + offset) % SCENERY_AND_LIFE_POOL.size());
+            if (!candidate.equals(primary)) {
+                gallery.add(candidate);
+            }
+        }
+
+        return new ArrayList<>(gallery);
+    }
+
+    /**
+     * Gộp ảnh đại diện chính cùng các ảnh phụ (không trùng lặp, tối đa 6 ảnh).
+     */
+    public static List<String> combinePrimaryAndGallery(String primaryAvatarUrl, List<String> extraPhotos) {
+        Set<String> ordered = new LinkedHashSet<>();
+        if (primaryAvatarUrl != null && !primaryAvatarUrl.isBlank()) {
+            ordered.add(primaryAvatarUrl.trim());
+        }
+        if (extraPhotos != null) {
+            for (String raw : extraPhotos) {
+                if (raw == null) continue;
+                String clean = raw.trim();
+                if (!clean.isEmpty() && clean.length() <= 300) {
+                    ordered.add(clean);
+                    if (ordered.size() >= 6) {
+                        break;
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(ordered);
+    }
 }

@@ -60,6 +60,15 @@ class DefaultAvatarCatalogTest {
         String malePick = DefaultAvatarCatalog.pickAvatarForUser(102L, "bob_test", Gender.MALE);
         assertTrue(malePick.startsWith("https://"));
         assertTrue(DefaultAvatarCatalog.isCuratedAvatar(malePick));
+
+        List<String> gallery = DefaultAvatarCatalog.pickGalleryForUser(101L, "alice_test", Gender.FEMALE, femalePick1);
+        assertEquals(3, gallery.size());
+        assertFalse(gallery.contains(femalePick1));
+        assertEquals(3, new HashSet<>(gallery).size());
+        for (String photo : gallery) {
+            assertTrue(photo.startsWith("https://"));
+            assertTrue(DefaultAvatarCatalog.isCuratedAvatar(photo));
+        }
     }
 
     @Test
@@ -115,14 +124,17 @@ class DefaultAvatarCatalogTest {
         ));
 
         try {
-            // Giả lập user có avatar rỗng trong DB trước khi nâng cấp
+            // Giả lập user có avatar rỗng và chưa có bộ ảnh phụ trong DB trước khi nâng cấp
             Profile blankProfile = profileRepository.findByUserId(blankUser.userId()).orElseThrow();
             blankProfile.setAvatarUrl("   ");
+            blankProfile.setPhotoUrls(null);
             profileRepository.save(blankProfile);
 
-            // Người dùng đăng ký mới không truyền avatar đã nhận URL ảnh thật trực tuyến, không phải DiceBear hay /avatars/
+            // Người dùng đăng ký mới không truyền avatar đã nhận URL ảnh thật trực tuyến + bộ 4 ảnh (1 chính + 3 phụ)
             assertFalse(DefaultAvatarCatalog.isLegacyOrBlank(blankUser.profile().avatarUrl()));
             assertTrue(blankUser.profile().avatarUrl().startsWith("https://"));
+            assertNotNull(blankUser.profile().photoUrls());
+            assertEquals(4, blankUser.profile().photoUrls().size());
 
             int upgraded = legacyAvatarUpgradeRunner.upgradeLegacyAvatars();
             assertTrue(upgraded >= 3, "Expected at least 3 legacy profiles upgraded, got " + upgraded);
@@ -135,14 +147,19 @@ class DefaultAvatarCatalogTest {
             assertFalse(DefaultAvatarCatalog.isLegacyOrBlank(upgradedDicebear.getAvatarUrl()));
             assertTrue(upgradedDicebear.getAvatarUrl().startsWith("https://"));
             assertTrue(DefaultAvatarCatalog.isCuratedAvatar(upgradedDicebear.getAvatarUrl()));
+            assertEquals(4, upgradedDicebear.getPhotoUrlList().size());
 
             assertTrue(upgradedBlank.getAvatarUrl().startsWith("https://"));
             assertTrue(DefaultAvatarCatalog.isCuratedAvatar(upgradedBlank.getAvatarUrl()));
+            assertEquals(4, upgradedBlank.getPhotoUrlList().size());
 
             assertTrue(upgradedLocal.getAvatarUrl().startsWith("https://"));
             assertTrue(DefaultAvatarCatalog.isCuratedAvatar(upgradedLocal.getAvatarUrl()));
+            assertEquals(4, upgradedLocal.getPhotoUrlList().size());
 
             assertEquals(customUrl, preservedCustom.getAvatarUrl());
+            assertEquals(4, preservedCustom.getPhotoUrlList().size());
+            assertEquals(customUrl, preservedCustom.getPhotoUrlList().get(0));
         } finally {
             Set<Long> cleanupIds = Set.of(
                     dicebearUser.userId(),

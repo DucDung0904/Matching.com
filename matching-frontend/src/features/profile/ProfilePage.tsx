@@ -106,6 +106,9 @@ export const ProfilePage: React.FC = () => {
   const [gender, setGender] = useState<Gender>('MALE');
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [photoUrls, setPhotoUrls] = useState<string[]>([]);
+  const [newPhotoUrl, setNewPhotoUrl] = useState('');
+  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
   const [avatarFilter, setAvatarFilter] = useState<'all' | AvatarCategory>('all');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [customInterestInput, setCustomInterestInput] = useState('');
@@ -154,7 +157,14 @@ export const ProfilePage: React.FC = () => {
       setAgeInput(String(p.age));
       setGender(p.gender === 'ALL' ? 'OTHER' : p.gender);
       setBio(p.bio || '');
-      setAvatarUrl(p.avatarUrl || '');
+      const primary = (p.avatarUrl || '').trim();
+      setAvatarUrl(primary);
+      setPhotoUrls(
+        (p.photoUrls || [])
+          .map((u) => u.trim())
+          .filter((u) => u.length > 0 && u !== primary)
+          .slice(0, 5)
+      );
       setSelectedCodes((p.interestCodes || []).map((c) => c.toLowerCase()));
 
       if (p.preferences) {
@@ -196,6 +206,7 @@ export const ProfilePage: React.FC = () => {
           interestedIn: updated.preferences.preferredGender,
           bio: updated.bio,
           avatarUrl: updated.avatarUrl,
+          photoUrls: updated.photoUrls,
           interests: updated.interestCodes,
         });
       }
@@ -334,12 +345,21 @@ export const ProfilePage: React.FC = () => {
       })
     );
 
+    const cleanPrimary = avatarUrl.trim().slice(0, 300);
+    const cleanGallery = Array.from(
+      new Set(
+        photoUrls
+          .map((u) => u.trim().slice(0, 300))
+          .filter((u) => u.length > 0 && u !== cleanPrimary)
+      )
+    ).slice(0, 5);
+
     const payload: UpdateExtendedProfileRequest = {
       displayName: displayName.trim().slice(0, 80),
       age: parsedAge,
       gender,
       bio: bio.trim().slice(0, 500),
-      avatarUrl: avatarUrl.trim().slice(0, 300),
+      avatarUrl: cleanPrimary,
       interestCodes: selectedCodes,
       preferences: {
         preferredGender,
@@ -348,6 +368,7 @@ export const ProfilePage: React.FC = () => {
         relationshipGoal,
       },
       questionnaireAnswers,
+      photoUrls: cleanGallery,
     };
 
     updateMutation.mutate(payload);
@@ -815,6 +836,73 @@ export const ProfilePage: React.FC = () => {
                 </div>
               </section>
 
+              {/* Bộ sưu tập hình ảnh hiển thị trên hồ sơ */}
+              {(() => {
+                const showcasePhotos = Array.from(
+                  new Set([avatarUrl.trim(), ...photoUrls.map((u) => u.trim())].filter(Boolean))
+                );
+                return (
+                  <section className="bg-surface-container-lowest dark:bg-surface-container-low rounded-3xl p-6 sm:p-7 shadow-editorial-card border border-outline-variant/30">
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <h2 className="font-headline-sm text-headline-sm text-on-surface flex items-center gap-2">
+                          <span className="material-symbols-outlined text-[20px] text-primary-container dark:text-primary">
+                            photo_library
+                          </span>
+                          <span>Bộ Sưu Tập Hình Ảnh ({showcasePhotos.length}/6)</span>
+                        </h2>
+                        <p className="font-body-sm text-body-sm text-on-surface-variant">
+                          Những hình ảnh người khác sẽ thấy khi xem chi tiết hồ sơ của bạn
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => jumpToEdit()}
+                        className="text-primary-container dark:text-primary font-label-md text-label-md hover:underline flex items-center gap-1 shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">add_photo_alternate</span>
+                        <span>Quản lý ảnh</span>
+                      </button>
+                    </div>
+
+                    {showcasePhotos.length > 0 ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        {showcasePhotos.map((url, idx) => (
+                          <button
+                            key={`${url}-${idx}`}
+                            type="button"
+                            onClick={() => setLightboxPhoto(url)}
+                            className="group relative aspect-square rounded-2xl overflow-hidden bg-surface-container-high border border-outline-variant/35 shadow-sm focus:outline-none"
+                          >
+                            <img
+                              src={url}
+                              alt={`Ảnh hồ sơ ${idx + 1}`}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                            />
+                            {idx === 0 && (
+                              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-sm text-white font-label-sm text-[10px]">
+                                Ảnh chính
+                              </span>
+                            )}
+                            <span className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                              <span className="material-symbols-outlined text-white opacity-0 group-hover:opacity-100 transition-opacity text-[24px] drop-shadow">
+                                zoom_in
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="font-body-sm text-body-sm text-on-surface-variant italic">
+                        Chưa có hình ảnh nào. Nhấn “Quản lý ảnh” để thêm hình ảnh nổi bật cho hồ sơ.
+                      </p>
+                    )}
+                  </section>
+                );
+              })()}
+
               {/* Gợi ý hoàn thiện hồ sơ nếu chưa đạt 100% */}
               {extProfile?.missingCompletionHints &&
                 extProfile.missingCompletionHints.length > 0 && (
@@ -1270,6 +1358,109 @@ export const ProfilePage: React.FC = () => {
                     className="w-full bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-3 font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/35"
                   />
                 </div>
+
+                {/* ALBUM HÌNH ẢNH BỔ SUNG (TỐI ĐA 5 ẢNH PHỤ) */}
+                <div className="pt-2 border-t border-outline-variant/25 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <label className="font-label-md text-label-md text-on-surface block">
+                        Album hình ảnh bổ sung ({photoUrls.length}/5 ảnh phụ)
+                      </label>
+                      <p className="font-body-sm text-[12px] text-on-surface-variant">
+                        Hiển thị thành thư viện ảnh khi người khác bấm xem hồ sơ của bạn ở Hôm nay &amp; Khám phá
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={photoUrls.length >= 5}
+                      onClick={() => {
+                        const existing = new Set([avatarUrl.trim(), ...photoUrls]);
+                        const candidate = AVATAR_PRESETS.find((p) => !existing.has(p.url)) ||
+                          pickRandomAvatarPreset(avatarUrl, avatarFilter);
+                        if (candidate && !existing.has(candidate.url) && photoUrls.length < 5) {
+                          setPhotoUrls((prev) => [...prev, candidate.url]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary-container/15 text-secondary font-label-sm text-[11px] font-semibold hover:bg-secondary-container/25 disabled:opacity-40 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[15px]">add_photo_alternate</span>
+                      <span>+ Thêm ảnh mẫu</span>
+                    </button>
+                  </div>
+
+                  {photoUrls.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                      {photoUrls.map((url, idx) => (
+                        <div
+                          key={`${url}-${idx}`}
+                          className="relative group aspect-square rounded-2xl overflow-hidden bg-surface-container-high border border-outline-variant/40"
+                        >
+                          <img
+                            src={url}
+                            alt={`Ảnh phụ ${idx + 1}`}
+                            referrerPolicy="no-referrer"
+                            onClick={() => setLightboxPhoto(url)}
+                            className="w-full h-full object-cover object-top cursor-zoom-in"
+                          />
+                          <button
+                            type="button"
+                            title="Xóa ảnh này"
+                            onClick={() =>
+                              setPhotoUrls((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-error text-white flex items-center justify-center text-xs transition-colors"
+                          >
+                            ✕
+                          </button>
+                          <button
+                            type="button"
+                            title="Đặt làm ảnh đại diện chính"
+                            onClick={() => {
+                              const prevMain = avatarUrl.trim();
+                              setAvatarUrl(url);
+                              setPhotoUrls((prev) => {
+                                const rest = prev.filter((_, i) => i !== idx);
+                                return prevMain && prevMain !== url ? [prevMain, ...rest].slice(0, 5) : rest;
+                              });
+                            }}
+                            className="absolute bottom-1.5 inset-x-1.5 py-0.5 rounded-full bg-black/65 hover:bg-primary-container text-white font-label-sm text-[10px] opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            Đặt ảnh chính
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {photoUrls.length < 5 && (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={newPhotoUrl}
+                        onChange={(e) => setNewPhotoUrl(e.target.value)}
+                        placeholder="Dán đường dẫn ảnh (https://...) rồi bấm Thêm"
+                        className="flex-1 bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 rounded-2xl px-4 py-2.5 font-body-sm text-body-sm text-on-surface placeholder:text-outline focus:outline-none focus:ring-2 focus:ring-primary-container/35"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = newPhotoUrl.trim();
+                          if (!clean) return;
+                          if (clean === avatarUrl.trim() || photoUrls.includes(clean)) {
+                            setNewPhotoUrl('');
+                            return;
+                          }
+                          setPhotoUrls((prev) => [...prev, clean].slice(0, 5));
+                          setNewPhotoUrl('');
+                        }}
+                        className="px-4 py-2.5 rounded-2xl bg-primary-container text-on-primary-container font-label-md text-label-md hover:bg-primary transition-colors shrink-0"
+                      >
+                        Thêm ảnh
+                      </button>
+                    </div>
+                  )}
+                </div>
               </section>
 
               {/* PHẦN 2: TÙY CHỌN TÌM KIẾM HAI CHIỀU & MỤC TIÊU MỐI QUAN HỆ */}
@@ -1659,6 +1850,30 @@ export const ProfilePage: React.FC = () => {
           </section>
         </div>
       </div>
+
+      {/* Lightbox xem ảnh phóng to */}
+      {lightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setLightboxPhoto(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxPhoto(null)}
+            aria-label="Đóng ảnh phóng to"
+            className="absolute top-5 right-5 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
+          <img
+            src={lightboxPhoto}
+            alt="Ảnh hồ sơ phóng to"
+            referrerPolicy="no-referrer"
+            className="max-w-full max-h-[88vh] rounded-2xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 };

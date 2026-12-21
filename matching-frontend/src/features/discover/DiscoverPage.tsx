@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getSuggestionsApi, sendSwipeApi, resetSwipesApi } from './discoverApi';
 import { DiscoveryFilterParams, Gender, MatchDto, ProfileDto } from '../../shared/api/types';
 import { ProfilePortraitBanner } from '../../shared/ui/AvatarFrame';
+import { ProfileDetailModal } from '../../shared/ui/ProfileDetailModal';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { extractApiErrorMessage } from '../../shared/api/httpClient';
 import { useP2PStore } from '../chat/p2pStore';
@@ -37,6 +38,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
   const [filterExpandedMobile, setFilterExpandedMobile] = useState(false);
   const [mobileDeckIndex, setMobileDeckIndex] = useState(0);
   const [mobileViewMode, setMobileViewMode] = useState<'deck' | 'grid'>('deck');
+  const [detailProfile, setDetailProfile] = useState<ProfileDto | null>(null);
 
   const suggestionsQuery = useQuery({
     queryKey: ['discovery-suggestions', appliedFilters],
@@ -344,7 +346,10 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
           {mobileViewMode === 'deck' && activeDeckProfile && (
             <div className="md:hidden flex flex-col items-center">
               <div className="w-full rounded-3xl overflow-hidden bg-surface-container-low border border-outline-variant/40 shadow-editorial-hover relative">
-                <div className="relative">
+                <div
+                  className="relative cursor-pointer"
+                  onClick={() => setDetailProfile(activeDeckProfile)}
+                >
                   <ProfilePortraitBanner
                     avatarUrl={activeDeckProfile.avatarUrl}
                     displayName={activeDeckProfile.displayName}
@@ -387,13 +392,33 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
 
                   {/* Bottom Info Overlay */}
                   <div className="absolute bottom-0 inset-x-0 p-5 text-white space-y-2.5">
-                    <div className="flex items-baseline gap-2">
-                      <h2 className="font-serif text-[28px] font-semibold leading-tight">
-                        {activeDeckProfile.displayName}, {activeDeckProfile.age}
-                      </h2>
-                      <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-sm font-label-sm text-[11px]">
-                        {formatGenderLabel(activeDeckProfile.gender)}
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2">
+                        <h2 className="font-serif text-[28px] font-semibold leading-tight">
+                          {activeDeckProfile.displayName}, {activeDeckProfile.age}
+                        </h2>
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/15 backdrop-blur-sm font-label-sm text-[11px]">
+                          {formatGenderLabel(activeDeckProfile.gender)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetailProfile(activeDeckProfile);
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md text-white font-label-sm text-[11px] flex items-center gap-1 shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[15px]">
+                          photo_library
+                        </span>
+                        <span>
+                          Xem hồ sơ
+                          {(activeDeckProfile.photoUrls?.length || 0) > 1
+                            ? ` (${activeDeckProfile.photoUrls!.length})`
+                            : ''}
+                        </span>
+                      </button>
                     </div>
 
                     <div className="p-3 rounded-2xl bg-black/45 backdrop-blur-md border border-white/15">
@@ -497,7 +522,10 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
                   className="group bg-surface-container-lowest rounded-3xl overflow-hidden shadow-editorial-card hover:shadow-editorial-hover border border-outline-variant/35 transition-all duration-500 hover:-translate-y-1 flex flex-col justify-between"
                 >
                   <div>
-                    <div className="relative">
+                    <div
+                      className="relative cursor-pointer"
+                      onClick={() => setDetailProfile(profile)}
+                    >
                       <ProfilePortraitBanner
                         avatarUrl={profile.avatarUrl}
                         displayName={profile.displayName}
@@ -523,31 +551,49 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
                         <span>{isOnline ? 'Đang online' : 'Ngoại tuyến'}</span>
                       </div>
 
-                      <div className="absolute bottom-4 left-4 right-4 text-white">
-                        <div className="flex items-center gap-2">
-                          <h2 className="font-headline-md text-headline-md font-semibold">
-                            {profile.displayName}, {profile.age}
-                          </h2>
+                      <div className="absolute bottom-4 left-4 right-4 text-white flex items-end justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h2 className="font-headline-md text-headline-md font-semibold">
+                              {profile.displayName}, {profile.age}
+                            </h2>
+                          </div>
+                          <p className="font-body-sm text-body-sm text-white/85 flex items-center gap-1.5 mt-0.5">
+                            <span>Giới tính: {formatGenderLabel(profile.gender)}</span>
+                            {livePeer?.online && (
+                              <>
+                                <span>•</span>
+                                <span>
+                                  {livePeer.lanIp &&
+                                  livePeer.lanIp !== 'cloud-relay' &&
+                                  livePeer.tcpChatPort > 0
+                                    ? `LAN ${livePeer.lanIp}`
+                                    : 'Trực tuyến (Cloud)'}
+                                </span>
+                              </>
+                            )}
+                          </p>
                         </div>
-                        <p className="font-body-sm text-body-sm text-white/85 flex items-center gap-1.5 mt-0.5">
-                          <span>Giới tính: {formatGenderLabel(profile.gender)}</span>
-                          {livePeer?.online && (
-                            <>
-                              <span>•</span>
-                              <span>
-                                {livePeer.lanIp &&
-                                livePeer.lanIp !== 'cloud-relay' &&
-                                livePeer.tcpChatPort > 0
-                                  ? `LAN ${livePeer.lanIp}`
-                                  : 'Trực tuyến (Cloud)'}
-                              </span>
-                            </>
-                          )}
-                        </p>
+
+                        <span className="px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-md text-white font-label-sm text-[11px] flex items-center gap-1 shrink-0 group-hover:bg-primary-container/90 transition-colors">
+                          <span className="material-symbols-outlined text-[14px]">
+                            photo_library
+                          </span>
+                          <span>
+                            {Math.max(
+                              1,
+                              profile.photoUrls?.length || (profile.avatarUrl ? 1 : 0)
+                            )}{' '}
+                            ảnh
+                          </span>
+                        </span>
                       </div>
                     </div>
 
-                    <div className="p-6">
+                    <div
+                      className="p-6 cursor-pointer"
+                      onClick={() => setDetailProfile(profile)}
+                    >
                       <p className="font-body-md text-body-md text-on-surface-variant italic line-clamp-2 mb-4">
                         “
                         {profile.bio && profile.bio.trim().length > 0
@@ -572,7 +618,18 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
                   </div>
 
                   {/* Action Pod Dock */}
-                  <div className="px-6 pb-6 pt-0 flex items-center justify-between gap-3">
+                  <div className="px-6 pb-6 pt-0 flex items-center justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setDetailProfile(profile)}
+                      title="Xem chi tiết hồ sơ và bộ sưu tập ảnh"
+                      aria-label={`Xem hồ sơ ${profile.displayName}`}
+                      className="min-h-[46px] px-3.5 rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface border border-outline-variant/50 font-label-md text-label-md flex items-center justify-center gap-1 transition-all shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-[19px]">visibility</span>
+                      <span className="hidden xl:inline">Hồ sơ</span>
+                    </button>
+
                     <button
                       type="button"
                       disabled={swipeMutation.isPending}
@@ -591,12 +648,12 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
                       onClick={() =>
                         swipeMutation.mutate({ targetUserId: profile.userId, liked: true })
                       }
-                      className="min-h-[46px] flex-[1.3] rounded-full bg-primary-container hover:bg-primary text-on-primary-container font-label-md text-label-md flex items-center justify-center gap-1.5 shadow-md transition-all"
+                      className="min-h-[46px] flex-[1.25] rounded-full bg-primary-container hover:bg-primary text-on-primary-container font-label-md text-label-md flex items-center justify-center gap-1.5 shadow-md transition-all"
                     >
                       <span className="material-symbols-outlined text-[19px] icon-filled">
                         favorite
                       </span>
-                      <span>Thả tim thích</span>
+                      <span>Thả tim</span>
                     </button>
                   </div>
                 </article>
@@ -605,6 +662,52 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({ onNewMatch }) => {
           </div>
         </>
       )}
+
+      {/* MODAL XEM CHI TIẾT HỒ SƠ & THƯ VIỆN ẢNH TỪ KHÁM PHÁ */}
+      {detailProfile && (() => {
+        const livePeer = peerPresenceByUserId[detailProfile.userId] || detailProfile.peerNode;
+        const isOnline = Boolean(livePeer?.online);
+        const onlineLabel = !isOnline
+          ? 'Ngoại tuyến'
+          : livePeer?.lanIp && livePeer.lanIp !== 'cloud-relay' && livePeer.tcpChatPort > 0
+            ? `LAN ${livePeer.lanIp}`
+            : 'Đang online';
+        return (
+          <ProfileDetailModal
+            isOpen={Boolean(detailProfile)}
+            onClose={() => setDetailProfile(null)}
+            displayName={detailProfile.displayName}
+            age={detailProfile.age}
+            gender={detailProfile.gender}
+            bio={detailProfile.bio}
+            avatarUrl={detailProfile.avatarUrl}
+            photoUrls={detailProfile.photoUrls}
+            badgeText={
+              detailProfile.compatibilityScore !== null
+                ? `${detailProfile.compatibilityScore}% Tương Hợp`
+                : null
+            }
+            isOnline={isOnline}
+            onlineDetailLabel={onlineLabel}
+            allInterests={detailProfile.interests}
+            featureBreakdown={detailProfile.compatibilityBreakdown}
+            showActions={true}
+            actionLoading={swipeMutation.isPending}
+            skipLabel="Bỏ Qua"
+            likeLabel="Thả Tim Hồ Sơ"
+            onSkip={() => {
+              const uid = detailProfile.userId;
+              setDetailProfile(null);
+              swipeMutation.mutate({ targetUserId: uid, liked: false });
+            }}
+            onLike={() => {
+              const uid = detailProfile.userId;
+              setDetailProfile(null);
+              swipeMutation.mutate({ targetUserId: uid, liked: true });
+            }}
+          />
+        );
+      })()}
     </div>
   );
 };

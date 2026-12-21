@@ -850,7 +850,7 @@ public class DemoUserSimulationService {
                 s.getBio(), s.getAvatarUrl(), s.getPreferredGender(), s.getMinAge(), s.getMaxAge(),
                 s.getRelationshipGoal(), s.getInterestNamesViByCode(), s.getQuestionnaireAnswers(),
                 s.getLastOnlineAt(), s.getResponseRate(), s.getProfileCompletion(), s.getUserCreatedAt(),
-                true
+                true, s.getPhotoUrls()
         );
     }
 

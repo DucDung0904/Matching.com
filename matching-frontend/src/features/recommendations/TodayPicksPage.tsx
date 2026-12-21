@@ -9,7 +9,8 @@ import { getMyMatchesApi } from '../matches/matchesApi';
 import { DailyPickCardDto, Gender, MatchDto } from '../../shared/api/types';
 import { useP2PStore } from '../chat/p2pStore';
 import { useAuthStore } from '../auth/authStore';
-import { AvatarFrame, ProfilePortraitBanner } from '../../shared/ui/AvatarFrame';
+import { ProfilePortraitBanner } from '../../shared/ui/AvatarFrame';
+import { ProfileDetailModal } from '../../shared/ui/ProfileDetailModal';
 import { EmptyState } from '../../shared/ui/EmptyState';
 import { extractApiErrorMessage } from '../../shared/api/httpClient';
 
@@ -1351,113 +1352,38 @@ export const TodayPicksPage: React.FC<TodayPicksPageProps> = ({ onNewMatch }) =>
       )}
 
       {/* =====================================================================
-          5. MODAL CHI TIẾT HỒ SƠ & GIẢI THÍCH 7 ĐẶC TRƯNG S(A,B)
+          5. MODAL CHI TIẾT HỒ SƠ, THƯ VIỆN ẢNH & GIẢI THÍCH 7 ĐẶC TRƯNG S(A,B)
           ===================================================================== */}
       {detailPick && (
-        <div
-          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4 animate-fade-up"
-          role="dialog"
-          aria-modal="true"
-          onClick={handleCloseDetailModal}
-        >
-          <div
-            className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 sm:p-8 shadow-editorial-hover border border-outline-variant/50"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <span className="px-3.5 py-1 rounded-full bg-secondary-container/15 text-secondary font-label-sm text-label-sm">
-                Gợi ý #{detailPick.rankOrder} • S(A,B) = {detailPick.compatibilityPercent}%
-              </span>
-              <button
-                type="button"
-                onClick={handleCloseDetailModal}
-                aria-label="Đóng chi tiết"
-                className="w-9 h-9 rounded-full bg-surface-container-low hover:bg-surface-container-high flex items-center justify-center"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="flex items-center gap-4 mb-4">
-              <AvatarFrame
-                avatarUrl={detailPick.avatarUrl}
-                displayName={detailPick.displayName}
-                size={80}
-              />
-              <div>
-                <h2 className="font-serif text-headline-lg-mobile text-on-surface">
-                  {detailPick.displayName}, {detailPick.age}
-                </h2>
-                <div className="font-label-sm text-label-sm text-primary-container dark:text-primary mt-0.5">
-                  🎯 {detailPick.relationshipGoalLabelVi}
-                </div>
-                <div className="font-body-sm text-body-sm text-on-surface-variant mt-1">
-                  Bạn → {detailPick.displayName}: <b>{Math.round(detailPick.pAToB * 100)}%</b> •{' '}
-                  {detailPick.displayName} → bạn: <b>{Math.round(detailPick.pBToA * 100)}%</b>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-surface-container-low border border-outline-variant/35 font-serif italic text-body-md text-on-surface mb-5">
-              “{detailPick.bio || 'Chưa cập nhật lời giới thiệu.'}”
-            </div>
-
-            <div className="mb-6">
-              <div className="font-label-md text-label-md text-on-surface mb-3">
-                Chi tiết 7 đặc trưng tương thích ({detailPick.algoVersion}):
-              </div>
-              <div className="space-y-2.5">
-                {Object.entries(detailPick.featureBreakdown || {}).map(([key, val]) => {
-                  const pct = Math.round((val || 0) * 100);
-                  return (
-                    <div key={key}>
-                      <div className="flex justify-between font-body-sm text-body-sm text-on-surface-variant mb-1">
-                        <span>{FEATURE_LABELS_VI[key] || key}</span>
-                        <strong className="text-on-surface">{pct}%</strong>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-primary-container transition-all duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {detailPick.status !== 'LIKED' && detailPick.status !== 'SKIPPED' ? (
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleSkipWithReason(detailPick)}
-                  className="flex-1 min-h-[46px] rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface font-label-md text-label-md border border-outline-variant/50 transition-all"
-                >
-                  Bỏ Qua
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLike(detailPick)}
-                  className="flex-[1.3] min-h-[46px] rounded-full bg-primary-container hover:bg-primary text-on-primary-container font-label-md text-label-md shadow-md flex items-center justify-center gap-1.5 transition-all"
-                >
-                  <span className="material-symbols-outlined text-[18px] icon-filled">
-                    favorite
-                  </span>
-                  <span>Thả Tim Hồ Sơ</span>
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleCloseDetailModal}
-                className="w-full min-h-[46px] rounded-full bg-surface-container-low hover:bg-surface-container-high text-on-surface font-label-md text-label-md"
-              >
-                Đóng
-              </button>
-            )}
-          </div>
-        </div>
+        <ProfileDetailModal
+          isOpen={Boolean(detailPick)}
+          onClose={handleCloseDetailModal}
+          displayName={detailPick.displayName}
+          age={detailPick.age}
+          gender={detailPick.gender}
+          bio={detailPick.bio}
+          avatarUrl={detailPick.avatarUrl}
+          photoUrls={detailPick.photoUrls}
+          badgeText={`Gợi ý #${detailPick.rankOrder} • S(A,B) = ${detailPick.compatibilityPercent}%`}
+          isOnline={Boolean(
+            (peerPresenceByUserId[detailPick.candidateUserId] || detailPick.peerNode)?.online ||
+              detailPick.online
+          )}
+          relationshipGoalLabelVi={detailPick.relationshipGoalLabelVi}
+          pAToB={detailPick.pAToB}
+          pBToA={detailPick.pBToA}
+          algoVersion={detailPick.algoVersion}
+          sharedInterests={detailPick.sharedInterestsVi}
+          allInterests={detailPick.allInterestsVi}
+          reasons={detailPick.reasons}
+          featureBreakdown={detailPick.featureBreakdown}
+          showActions={detailPick.status !== 'LIKED' && detailPick.status !== 'SKIPPED'}
+          actionLoading={actionMutation.isPending}
+          skipLabel="Bỏ Qua"
+          likeLabel="Thả Tim Hồ Sơ"
+          onSkip={() => handleSkipWithReason(detailPick)}
+          onLike={() => handleLike(detailPick)}
+        />
       )}
     </div>
   );

@@ -77,7 +77,7 @@ class QaGroupJDataIntegrityAndMigrationTest {
                 .load();
         flywayEmpty.clean();
         var emptyRes = flywayEmpty.migrate();
-        assertEquals(4, emptyRes.migrationsExecuted, "Phải thực thi đủ V1, V2, V3 và V4 trên CSDL trống");
+        assertEquals(5, emptyRes.migrationsExecuted, "Phải thực thi đủ V1, V2, V3, V4 và V5 trên CSDL trống");
 
         try (Connection conn = DriverManager.getConnection(emptyUrl, "root", "");
              Statement st = conn.createStatement()) {
@@ -121,7 +121,7 @@ class QaGroupJDataIntegrityAndMigrationTest {
                 .locations("classpath:db/migration")
                 .load();
         var upgradeRes = flywayUpgradeV2V3.migrate();
-        assertEquals(3, upgradeRes.migrationsExecuted, "V2, V3 và V4 phải chạy thêm trên CSDL legacy V1");
+        assertEquals(4, upgradeRes.migrationsExecuted, "V2, V3, V4 và V5 phải chạy thêm trên CSDL legacy V1");
 
         try (Connection conn = DriverManager.getConnection(legacyUrl, "root", "");
              Statement st = conn.createStatement()) {

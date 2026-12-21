@@ -561,7 +561,8 @@ public class DailyRecommendationService {
                 sharedVi,
                 allVi,
                 online,
-                publicPeerNode
+                publicPeerNode,
+                candidate.getPhotoUrls()
         );
     }
 

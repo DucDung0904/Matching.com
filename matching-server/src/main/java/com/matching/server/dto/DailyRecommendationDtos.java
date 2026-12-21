@@ -38,8 +38,43 @@ public class DailyRecommendationDtos {
             List<String> sharedInterestsVi,
             List<String> allInterestsVi,
             boolean online,
-            PeerNodeDto peerNode
-    ) {}
+            PeerNodeDto peerNode,
+            List<String> photoUrls
+    ) {
+        public DailyPickCardDto(
+                Long pickId,
+                int rankOrder,
+                boolean explorationSlot,
+                String status,
+                String skipReason,
+                double compatibilityScore,
+                int compatibilityPercent,
+                double pAToB,
+                double pBToA,
+                String algoVersion,
+                Map<String, Double> featureBreakdown,
+                List<MatchReasonDto> reasons,
+                Long candidateUserId,
+                String candidateUsername,
+                String displayName,
+                int age,
+                Gender gender,
+                RelationshipGoal relationshipGoal,
+                String relationshipGoalLabelVi,
+                String bio,
+                String avatarUrl,
+                List<String> sharedInterestsVi,
+                List<String> allInterestsVi,
+                boolean online,
+                PeerNodeDto peerNode
+        ) {
+            this(pickId, rankOrder, explorationSlot, status, skipReason, compatibilityScore,
+                    compatibilityPercent, pAToB, pBToA, algoVersion, featureBreakdown, reasons,
+                    candidateUserId, candidateUsername, displayName, age, gender, relationshipGoal,
+                    relationshipGoalLabelVi, bio, avatarUrl, sharedInterestsVi, allInterestsVi,
+                    online, peerNode, List.of());
+        }
+    }
 
     public record TodayRecommendationsResponse(
             LocalDate pickDate,
